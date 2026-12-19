@@ -13,7 +13,6 @@ import { alignBatch, type Ga4FunnelReport, type Ga4Report } from '../ga4'
 import { formatInTimeZone } from '../../core/ranges'
 import { countLicenceTiers, countLibraryCoverage, countStyleDemand } from '../orders'
 import { describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
 
 // The GA4 client signs a service-account JWT before every call. These tests are about the request
 // BODY, not the credential, so the token exchange is stubbed rather than fed a fabricated RSA key.
