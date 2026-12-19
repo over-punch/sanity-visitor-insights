@@ -8,10 +8,44 @@
 
 export { createVisitorInsightsHandler, ENV_VARS, type HandlerOptions } from './server/createHandler'
 export type { HandlerRequest, HandlerResponse, StudioUser } from './server/studioAuth'
+// The Studio-session guard. Also at `/studio-auth`, the neutral home for routes that are not
+// analytics (deploy-unblock, specimens); this re-export stays so existing routes keep working.
 export { verifyStudioRequest, requireStudioUser, applyCors, hasRequiredRole, isRobotUser } from './server/studioAuth'
-export { countLicenceTiers, countOrders, countOrdersByTypeface, orderQueryOptions, UNKNOWN_STATUS } from './server/orders'
-export { captureModel, fromEmail, fromOrders, fromPageviews, grossUp } from './core/capture'
-export { createMailchimpClient, datacenterFromKey } from './server/mailchimp'
+export { UNKNOWN_STATUS } from './server/orders'
+
+import {
+	countLicenceTiers as countLicenceTiersImpl,
+	countOrders as countOrdersImpl,
+	countOrdersByTypeface as countOrdersByTypefaceImpl,
+	orderQueryOptions as orderQueryOptionsImpl,
+} from './server/orders'
+import { captureModel as captureModelImpl, fromEmail as fromEmailImpl, fromOrders as fromOrdersImpl, fromPageviews as fromPageviewsImpl, grossUp as grossUpImpl } from './core/capture'
+import { createMailchimpClient as createMailchimpClientImpl, datacenterFromKey as datacenterFromKeyImpl } from './server/mailchimp'
+
+// Internals that were public. No consuming site imports them; they stay for 0.x compatibility and
+// will leave the /server surface in the next minor. The handler is the supported entry point.
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const countLicenceTiers = countLicenceTiersImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const countOrders = countOrdersImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const countOrdersByTypeface = countOrdersByTypefaceImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const orderQueryOptions = orderQueryOptionsImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const captureModel = captureModelImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const fromEmail = fromEmailImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const fromOrders = fromOrdersImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const fromPageviews = fromPageviewsImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const grossUp = grossUpImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const createMailchimpClient = createMailchimpClientImpl
+/** @deprecated Internal; use the handler. Will be removed from /server in 0.82.0. */
+export const datacenterFromKey = datacenterFromKeyImpl
 export type { MailchimpAudience, MailchimpCampaign, MailchimpClient } from './server/mailchimp'
 export type { LicenceFieldMap, LicenceTier, OrderCounts, OrderQueryOptions, SanityQueryClient, TypefaceOrderCounts } from './server/orders'
 export type { CaptureBasis, CaptureEstimate, CaptureModel } from './core/capture'
