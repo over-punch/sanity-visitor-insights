@@ -149,14 +149,18 @@ export async function journey(config: SiteAnalyticsConfig, ga4: Ga4Client, range
 
 	const countsByEvent = new Map<string, number>()
 	let sampled = false
+	/** Set when GA4 withheld rows for privacy in any step's report. */
+	let thresholded = false
 	queryable.forEach((entry, index) => {
 		const report = reports[index]
 		if (!report) return
 		if (report.sampled) sampled = true
+		if (report.thresholded) thresholded = true
 		countsByEvent.set(entry.step.event, sumFirstMetric(report))
 	})
 
-	if (sampled) notices?.push('GA4 answered part of this funnel from a sample, so the step counts are estimates.')
+	if (sampled) notices?.push('Google Analytics answered part of this funnel from a sample, so the step counts are estimates.')
+	if (thresholded) notices?.push('Google Analytics held back some small figures for privacy, so some step counts may be a little low.')
 
 	const steps: JourneyStep[] = []
 	let previousMeasurable: number | null = null

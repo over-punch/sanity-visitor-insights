@@ -31,10 +31,13 @@ export interface VisitorInsightsPluginOptions {
 	title?: string
 	/** Path the site mounts the report route at. Defaults to `/api/visitor-insights`. */
 	apiPath?: string
+	/** Locale for numbers, money and dates, e.g. `en-US`. Defaults to `en-GB`. */
+	locale?: string
 	/**
-	 * Restrict the tool to these Sanity roles. Omit to show it to every Studio user.
-	 * These panels read order-derived conversion figures, so gating to administrators is
-	 * usually right — matching how the deploy and utilities tools are already gated.
+	 * Hide the tool from users without one of these Sanity roles. Omit to show it to everyone.
+	 * This only hides the nav entry; the site's route decides who may read the figures, and when
+	 * orders are configured it admits administrators only unless the route sets its own `roles`.
+	 * Keep the two lists the same, or staff will see a tool that refuses them.
 	 */
 	roles?: string[]
 }
@@ -54,7 +57,7 @@ export interface VisitorInsightsPluginOptions {
  * ```
  */
 export const visitorInsights = definePlugin<VisitorInsightsPluginOptions>((options) => {
-	const { apiBaseUrl, siteLabel, name = 'visitor-insights', title = DEFAULT_TITLE, apiPath, roles } = options
+	const { apiBaseUrl, siteLabel, name = 'visitor-insights', title = DEFAULT_TITLE, apiPath, locale, roles } = options
 	if (typeof apiBaseUrl === 'string' && !isSafeApiBase(apiBaseUrl)) {
 		console.error(`Analytics: apiBaseUrl "${apiBaseUrl}" is not https; the tool will refuse to send the Studio session to it.`)
 	}
@@ -75,7 +78,7 @@ export const visitorInsights = definePlugin<VisitorInsightsPluginOptions>((optio
 					title,
 					icon: ChartIcon,
 					component: VisitorInsightsTool,
-					options: { apiBaseUrl, siteLabel, title, apiPath } satisfies VisitorInsightsToolProps,
+					options: { apiBaseUrl, siteLabel, title, apiPath, locale } satisfies VisitorInsightsToolProps,
 				},
 			]
 		},
@@ -87,7 +90,7 @@ export default visitorInsights
 export { VisitorInsightsTool, type VisitorInsightsToolProps } from './studio/VisitorInsightsTool'
 export { DEFAULT_API_PATH, forgetReports, knownShortfall, useReport, type ReportState, type UseReportOptions } from './studio/useReport'
 export { decodeView, encodeView, mergeIntoHash, type ViewState } from './studio/urlState'
-export { MetricFigure, Delta, FunnelChart, NoticeList, SortableTable, formatCount, formatMoney, formatPercent } from './studio/Figure'
+export { MetricFigure, Delta, FunnelChart, NoticeList, SortableTable, formatCount, formatMoney, formatPercent, setDisplayLocale } from './studio/Figure'
 export { ChartData, ProportionChart } from './studio/Figure'
 export type { ChartDataProps, DeltaProps, ProportionBar, ProportionChartProps, SortColumn, SortableTableProps } from './studio/Figure'
 export { CrossSourceTimeline } from './studio/CrossSourceTimeline'

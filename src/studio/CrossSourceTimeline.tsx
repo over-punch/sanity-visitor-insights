@@ -26,7 +26,7 @@ import { Card, Stack, Text } from '@overpunch/sanity-ui-compat'
 import { scaleUtc, scaleLinear } from 'd3-scale'
 import { line as d3Line, area as d3Area, curveLinear } from 'd3-shape'
 import { max as d3Max } from 'd3-array'
-import { HoverCard, SPACE, formatCount, formatMoney, formatPercent } from './Figure'
+import { HoverCard, SPACE, displayLocale, formatCount, formatMoney, formatPercent } from './Figure'
 // Lives in Figure.tsx, which is where the shared drawing components belong, and is re-exported
 // here because this is where it was born and where its tests still import it from.
 export { HoverCard } from './Figure'
@@ -236,7 +236,7 @@ function formatValue(value: number, unit: SeriesUnit, currency: string | null | 
 
 /** Short date for an axis tick: `5 Sep`. */
 function tickLabel(date: Date): string {
-	return `${date.getUTCDate()} ${date.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}`
+	return new Intl.DateTimeFormat(displayLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date)
 }
 
 /**

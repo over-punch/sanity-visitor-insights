@@ -399,6 +399,11 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 						return value !== undefined && Number.isFinite(value) ? total + value : total
 					}, 0)
 				: 0
+			// Thresholding: GA4 withholds rows to protect small groups of users when Google signals
+			// or demographics are on. A withheld row lowers a total without any other sign.
+			if ([views, sessions, consent, daily, purchases].some((report) => report?.thresholded)) {
+				input.notices?.push('Google Analytics held back some small figures for privacy in this range, so its counts here may be a little low.')
+			}
 			if (views?.sampled || sessions?.sampled) {
 				input.notices?.push('GA4 answered from a sample, so its pageview and session figures are estimates — treat a small gap against Vercel as noise.')
 			}

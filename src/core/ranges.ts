@@ -237,7 +237,10 @@ export function resolveCustomRange(
 
 	const startMs = Date.parse(`${start}T00:00:00Z`)
 	const endMs = Date.parse(`${end}T00:00:00Z`)
-	if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+	// Date.parse rolls 2026-02-30 over to 2 March rather than refusing it, so a parsed date is
+	// checked by printing it back: an impossible day comes back as a different string.
+	const roundTrips = (iso: string, ms: number) => Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === iso
+	if (!roundTrips(start, startMs) || !roundTrips(end, endMs)) {
 		return { error: 'That is not a real date.' }
 	}
 

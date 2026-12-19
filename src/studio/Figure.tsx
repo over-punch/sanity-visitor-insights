@@ -84,7 +84,33 @@ const REASON_TEXT: Record<UnavailableReason, string> = {
  * separator conventions in the same row. Whichever convention is chosen, it has to be the same one
  * on both sides of a comparison.
  */
-const LOCALE = 'en-GB'
+export const DEFAULT_LOCALE = 'en-GB'
+
+/** The locale every figure is printed in. Set once per Studio from the plugin's `locale` option. */
+let LOCALE = DEFAULT_LOCALE
+
+/**
+ * Choose the locale numbers, money and dates are printed in, for the whole tool at once.
+ *
+ * It was fixed to en-GB, which a US or German foundry reads as foreign. One setting rather than the
+ * browser's, so the same report reads the same for every staff member and both sides of a
+ * comparison share one convention. An unknown tag falls back to the default.
+ *
+ * @param locale - a BCP 47 tag such as `en-US`, or undefined for the default
+ */
+export function setDisplayLocale(locale: string | undefined): void {
+	try {
+		LOCALE = locale && Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : DEFAULT_LOCALE
+	} catch {
+		console.warn(`Analytics: locale "${locale}" is not a valid language tag; using ${DEFAULT_LOCALE}.`)
+		LOCALE = DEFAULT_LOCALE
+	}
+}
+
+/** The locale figures are currently printed in. */
+export function displayLocale(): string {
+	return LOCALE
+}
 
 /** Format a number with thousands separators. */
 export function formatCount(value: number): string {
@@ -689,10 +715,35 @@ export const MIN_RATE_DENOMINATOR = 30
  *
  * @param iso - a `YYYY-MM-DD` date
  */
-export function formatDay(iso: string): string {
+export function formatDay(iso: string, now: Date = new Date()): string {
 	const date = new Date(`${iso}T00:00:00Z`)
 	if (Number.isNaN(date.getTime())) return iso
-	return `${date.getUTCDate()} ${date.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}`
+	// The year is left off only when it is this year: "1 Sep" beside a Year range that crosses
+	// January did not say which September.
+	const withYear = date.getUTCFullYear() !== now.getUTCFullYear()
+	return new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(date)
+}
+
+/**
+ * A date with its year, always: `1 Sep 2026`. For the range footer, which stands on its own.
+ *
+ * @param iso - a `YYYY-MM-DD` date
+ */
+export function formatFullDate(iso: string): string {
+	const date = new Date(`${iso}T00:00:00Z`)
+	if (Number.isNaN(date.getTime())) return iso
+	return new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
+}
+
+/**
+ * A timezone id as a place: `America/New_York` reads as `New York time`, `UTC` stays `UTC`.
+ *
+ * @param timezone - an IANA timezone id
+ */
+export function describeTimezone(timezone: string): string {
+	if (timezone === 'UTC' || timezone === 'Etc/UTC') return 'UTC'
+	const city = timezone.split('/').pop()?.replace(/_/g, ' ')
+	return city ? `${city} time` : timezone
 }
 
 /**

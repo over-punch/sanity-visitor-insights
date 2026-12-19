@@ -628,3 +628,13 @@ describe('coverageForAny takes the best coverage, not the first', () => {
 		expect(coverageForAny(cutovers, [], range).status).toBe('none')
 	})
 })
+
+describe('impossible custom dates', () => {
+	it('refuses 30 February rather than rolling it into March', async () => {
+		const { resolveCustomRange } = await import('./ranges')
+		const now = new Date('2026-06-01T12:00:00Z')
+		expect(resolveCustomRange('2026-02-30', '2026-03-05', 'UTC', now)).toEqual({ error: 'That is not a real date.' })
+		expect(resolveCustomRange('2026-02-01', '2026-04-31', 'UTC', now)).toEqual({ error: 'That is not a real date.' })
+		expect('range' in resolveCustomRange('2024-02-29', '2024-03-05', 'UTC', now)).toBe(true)
+	})
+})

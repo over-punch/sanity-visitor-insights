@@ -5392,3 +5392,23 @@ describe('the glossary', () => {
 		expect(html).toContain('Channel')
 	})
 })
+
+describe('locale and dates', () => {
+	it('prints every figure in the chosen locale, and falls back on an unknown one', async () => {
+		const { formatCount, setDisplayLocale } = await import('./Figure')
+		setDisplayLocale('de-DE')
+		expect(formatCount(1234)).toBe('1.234')
+		setDisplayLocale(undefined)
+		expect(formatCount(1234)).toBe('1,234')
+	})
+
+	it('adds the year to a date only when it is not this year', async () => {
+		const { formatDay, formatFullDate, describeTimezone } = await import('./Figure')
+		const now = new Date('2026-12-19T00:00:00Z')
+		expect(formatDay('2026-09-01', now)).toBe('1 Sept')
+		expect(formatDay('2025-09-01', now)).toBe('1 Sept 2025')
+		expect(formatFullDate('2026-09-01')).toBe('1 Sept 2026')
+		expect(describeTimezone('America/New_York')).toBe('New York time')
+		expect(describeTimezone('UTC')).toBe('UTC')
+	})
+})

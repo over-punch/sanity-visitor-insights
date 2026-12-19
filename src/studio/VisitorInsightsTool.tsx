@@ -13,7 +13,7 @@ import { knownShortfall, useReport, type ReportState } from './useReport'
 import { decodeView, mergeIntoHash, type ViewState } from './urlState'
 import type { ReportEnvelope } from '../types'
 import { daysBetween, shiftDays } from '../core/ranges'
-import { NoticeList, Section, panelStack } from './Figure'
+import { NoticeList, Section, describeTimezone, formatFullDate, panelStack, setDisplayLocale } from './Figure'
 import { COMPARISON, COMPARISON_STYLE, COMPARISON_TEXT, withAlpha } from './palette'
 import { Badge } from '@overpunch/sanity-ui-compat'
 import { AcquisitionPanel, DataHealthPanel, JourneyPanel, OverviewPanel, TypefaceInterestPanel } from './panels'
@@ -232,6 +232,8 @@ export interface VisitorInsightsToolProps {
 	title?: string
 	/** Path the site mounts the report route at. Defaults to `/api/visitor-insights`. */
 	apiPath?: string
+	/** Locale for numbers, money and dates, e.g. `en-US`. Defaults to `en-GB`. */
+	locale?: string
 }
 
 /** The default tool title. */
@@ -692,7 +694,7 @@ export function ReadyReport({
 					<Glossary tabId={tabId} />
 
 					<Text size={0} muted>
-						Figures cover {envelope.range.start} to {envelope.range.end}, in {envelope.range.timezone}
+						Figures cover {formatFullDate(envelope.range.start)} to {formatFullDate(envelope.range.end)}, with days counted in {describeTimezone(envelope.range.timezone)}
 					</Text>
 				</Stack>
 	)
@@ -988,6 +990,8 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 	const siteLabel = props.tool?.options?.siteLabel ?? props.siteLabel ?? ''
 	const title = props.tool?.options?.title ?? props.title ?? DEFAULT_TITLE
 	const apiPath = props.tool?.options?.apiPath ?? props.apiPath
+	// Set before any child formats a figure, so the first paint is already in the right locale.
+	setDisplayLocale(props.tool?.options?.locale ?? props.locale)
 
 	/*
 	 * The view a link asked for, read once at mount.

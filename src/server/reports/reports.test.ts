@@ -2832,3 +2832,18 @@ describe('the orders capture estimate uses only fully recorded days', () => {
 		expect(notices.some((n) => n.includes('leaves out 1 day'))).toBe(true)
 	})
 })
+
+describe('privacy thresholding is reported, not silent', () => {
+	it('tells staff when GA4 held back rows on the Overview', async () => {
+		const notices: string[] = []
+		await measurementHealth({
+			config: siteConfig(),
+			range,
+			notices,
+			ga4: createFakeGa4Client({ batch: (requests) => requests.map(() => makeGa4Report([{ metrics: [10, 5] }], { thresholded: true })) }),
+			vercel: null,
+			sanity: null,
+		} as never)
+		expect(notices.some((n) => n.includes('held back some small figures'))).toBe(true)
+	})
+})
