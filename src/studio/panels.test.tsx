@@ -3493,12 +3493,15 @@ describe('the coverage ribbon says only what the reader must act on', () => {
 		expect(html).not.toContain('must not be scaled')
 	})
 
-	it('no longer names Sanity at the reader', () => {
+	it('no longer names Sanity at the reader', async () => {
 		// "anything labelled as coming from Sanity" named a system the reader knows only as the
 		// place they type. The (orders) column suffix carries the same distinction where it applies.
-		const tool = readFileSync(new URL('./VisitorInsightsTool.tsx', import.meta.url), 'utf8')
-		const visible = tool.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-		expect(visible).not.toContain('coming from Sanity')
+		// Rendered, not grepped: every state of the ribbon, which is where the sentence lived.
+		const { CoverageRibbon } = await import('./VisitorInsightsTool')
+		for (const ratio of [null, 0.1, 0.5, 0.9]) {
+			// Static markup directly: below a fifth the ribbon renders nothing, which render() refuses.
+			expect(renderToStaticMarkup(<ThemeProvider theme={theme}><CoverageRibbon ratio={ratio} /></ThemeProvider>)).not.toContain('coming from Sanity')
+		}
 	})
 })
 
@@ -3758,11 +3761,10 @@ describe('what a reader meets first', () => {
 		expect(html).toContain('Orders 7, was 4')
 	})
 
-	it('no longer prints a blurb restating the tab label', () => {
-		const tool = readFileSync(new URL('./VisitorInsightsTool.tsx', import.meta.url), 'utf8')
-		expect(tool).not.toContain('active.blurb')
-		// And the dead field is gone, not merely unrendered.
-		expect(tool).not.toContain('blurb:')
+	it('no longer prints a blurb restating the tab label', async () => {
+		const { PANELS } = await import('./VisitorInsightsTool')
+		// The dead field is gone from the tab list, not merely unrendered.
+		for (const panel of PANELS) expect(Object.keys(panel)).not.toContain('blurb')
 	})
 })
 
@@ -5252,9 +5254,9 @@ describe('the instrument is a band on Overview, not a tab of its own', () => {
 		expect(html).not.toContain('Pageviews, source against source')
 	})
 
-	it('keeps the instrument out of the navigation', () => {
-		const source = readFileSync(new URL('./VisitorInsightsTool.tsx', import.meta.url), 'utf8')
-		expect(source).not.toContain("id: 'data-health'")
+	it('keeps the instrument out of the navigation', async () => {
+		const { PANELS } = await import('./VisitorInsightsTool')
+		expect(PANELS.map((panel) => panel.id)).not.toContain('data-health')
 	})
 
 	it('still runs the configuration checks, which were keyed to the retired tab', () => {
@@ -5308,18 +5310,20 @@ describe('the acquisition panel answers from where, and onto what', () => {
 })
 
 describe('the tool does not say things that are not true', () => {
-	it('does not claim every figure on Typeface interest comes from GA4', () => {
+	it('does not claim every figure on Typeface interest comes from GA4', async () => {
 		// Bought, Revenue, the licence ladder, the unattributed takings and the orders carrying no
 		// amount are all read from the order book — and that panel explicitly tells the reader not to
 		// scale them. The ribbon's own known branch already said "anything marked (orders) is exact",
 		// so the two branches contradicted each other.
-		const source = readFileSync(new URL('./VisitorInsightsTool.tsx', import.meta.url), 'utf8')
-		expect(source).not.toContain('Every figure on this tab comes from Google Analytics')
+		const { CoverageRibbon } = await import('./VisitorInsightsTool')
+		for (const ratio of [null, 0.2, 0.8]) {
+			expect(renderToStaticMarkup(<ThemeProvider theme={theme}><CoverageRibbon ratio={ratio} /></ThemeProvider>)).not.toContain('Every figure on this tab comes from Google Analytics')
+		}
 	})
 
-	it('does not send the reader to a tab that no longer exists', () => {
-		const source = readFileSync(new URL('./VisitorInsightsTool.tsx', import.meta.url), 'utf8')
-		expect(source).not.toContain('open Overview or Data health')
+	it('does not send the reader to a tab that no longer exists', async () => {
+		const { CoverageRibbon } = await import('./VisitorInsightsTool')
+		expect(render(<CoverageRibbon ratio={null} />)).not.toContain('Data health')
 	})
 
 	it('puts the segment sentence under the funnel it calls "above"', () => {

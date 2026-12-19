@@ -519,7 +519,7 @@ function PanelTabs({ value, onChange }: { value: string; onChange: (next: string
  *
  * @param ratio - the fraction of reality GA4 is MISSING, 0 to 1
  */
-function CoverageRibbon({ ratio }: { ratio: number | null }): React.ReactElement | null {
+export function CoverageRibbon({ ratio }: { ratio: number | null }): React.ReactElement | null {
 	/*
 	 * Unknown is said, not left blank.
 	 *
