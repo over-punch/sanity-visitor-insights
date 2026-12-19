@@ -40,6 +40,13 @@ export interface Ga4Config {
 	 * the journey funnel's Purchased step reads low and the panel says so.
 	 */
 	purchaseJoinsSession?: boolean
+	/**
+	 * Opt in to sending the order number as the GA4 purchase `transaction_id`, so GA4 purchases can
+	 * be reconciled one-to-one against orders. Off by default: it makes GA4's behavioural data
+	 * joinable to customer records, which the site's privacy notice must cover. Without it the
+	 * diagnostics recommend an opaque per-order id instead.
+	 */
+	joinPurchasesToOrders?: boolean
 }
 
 /** Vercel Web Analytics connection for one site. */

@@ -234,7 +234,8 @@ export async function runDiagnostics(input: DiagnosticsInput): Promise<Diagnosti
 		}
 	}
 
-	// --- purchase carries a join key ------------------------------------------
+	// --- purchase carries a transaction id -------------------------------------
+	const joinsOrders = config.ga4?.joinPurchasesToOrders === true
 	if (!ga4Reachable || !ga4) {
 		checks.push({ id: 'ga4-transaction-id', label: 'Purchases carry transaction_id', status: 'skipped', detail: 'GA4 did not answer.' })
 	} else {
@@ -261,10 +262,20 @@ export async function runDiagnostics(input: DiagnosticsInput): Promise<Diagnosti
 				checks.push({
 					id: 'ga4-transaction-id',
 					label: 'Purchases carry transaction_id',
-					status: 'fail',
+					status: joinsOrders ? 'fail' : 'warn',
 					detail: `${ids.length} purchase rows, none with a usable transaction_id.`,
-					remedy:
-						'Send transaction_id (the Sanity orderNumber) on every purchase event. Without it a GA4 purchase cannot be reconciled against an order, so the conversion anchor cannot be verified.',
+					/*
+					 * The order number is recommended only where the site has opted in.
+					 *
+					 * Sending the Sanity orderNumber as transaction_id makes every GA4 purchase
+					 * joinable to an order document — and so to a named customer — which turns
+					 * aggregate behaviour into personal-data processing; the README's privacy rule
+					 * says this package never makes that join. An opaque per-order id still lets GA4
+					 * drop duplicate purchases without it.
+					 */
+					remedy: joinsOrders
+						? 'Send the order number as transaction_id on every purchase event, as this site has chosen (ga4.joinPurchasesToOrders). Without it a GA4 purchase cannot be reconciled against an order.'
+						: 'Send a transaction_id on every purchase so GA4 can drop duplicates. Use an opaque per-order id, not the order number: the order number would let GA4\'s behavioural data be joined to customer records. Only a site whose privacy notice covers that join should opt in with ga4.joinPurchasesToOrders.',
 				})
 			} else {
 				checks.push({
@@ -340,10 +351,10 @@ export async function runDiagnostics(input: DiagnosticsInput): Promise<Diagnosti
 			}
 		} catch (e) {
 			checks.push({
-				id: 'purchase-order-agreement',
-				label: 'GA4 purchases match orders',
+				id: 'ga4-transaction-id',
+				label: 'Purchases carry transaction_id',
 				status: 'warn',
-				detail: `Could not compare: ${(e as Error).message}`,
+				detail: `Could not inspect purchases: ${(e as Error).message}`,
 			})
 		}
 	}
@@ -354,7 +365,7 @@ export async function runDiagnostics(input: DiagnosticsInput): Promise<Diagnosti
 			id: 'vercel',
 			label: 'Vercel Web Analytics reachable',
 			status: 'skipped',
-			detail: 'Vercel is not configured for this site. Measurement health will have only one pageview source.',
+			detail: 'Vercel is not configured for this site, so the Overview tab cannot check how much traffic Google Analytics misses.',
 		})
 	} else {
 		try {
@@ -377,7 +388,7 @@ export async function runDiagnostics(input: DiagnosticsInput): Promise<Diagnosti
 				status: 'warn',
 				detail: (e as Error).message,
 				remedy:
-					'Web Analytics API access depends on plan tier. Without it, measurement health cannot compare two pageview sources and the panel loses its point.',
+					'Web Analytics API access depends on the Vercel plan. Without it, the Overview tab cannot compare two page-count sources to check Google Analytics.',
 			})
 		}
 	}

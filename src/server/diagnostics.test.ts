@@ -171,7 +171,7 @@ describe('runDiagnostics', () => {
 		expect(unconfigured?.detail).toContain('scroll')
 	})
 
-	it('fails when purchases carry no usable transaction_id', async () => {
+	it('recommends an opaque transaction_id, not the order number, unless the site opts in', async () => {
 		const report = await runDiagnostics({
 			config: config(),
 			ga4: diagnosticGa4({ transactionIds: ['(not set)', '(not set)'] }),
@@ -181,8 +181,24 @@ describe('runDiagnostics', () => {
 		})
 
 		const join = check(report, 'ga4-transaction-id')
+		expect(join?.status).toBe('warn')
+		expect(join?.remedy).toContain('opaque')
+		expect(join?.remedy).not.toMatch(/Send the order number/)
+	})
+
+	it('fails and asks for the order number only when the site has opted into the join', async () => {
+		const base = config()
+		const report = await runDiagnostics({
+			config: { ...base, ga4: { ...base.ga4!, joinPurchasesToOrders: true } },
+			ga4: diagnosticGa4({ transactionIds: ['(not set)', '(not set)'] }),
+			vercel: null,
+			sanity: null,
+			now: NOW,
+		})
+
+		const join = check(report, 'ga4-transaction-id')
 		expect(join?.status).toBe('fail')
-		expect(join?.remedy).toContain('orderNumber')
+		expect(join?.remedy).toContain('order number')
 	})
 
 	it('warns when GA4 purchases and Sanity orders diverge sharply', async () => {
