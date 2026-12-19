@@ -17,6 +17,7 @@ import { NoticeList, Section, panelStack } from './Figure'
 import { COMPARISON, COMPARISON_STYLE, COMPARISON_TEXT, withAlpha } from './palette'
 import { Badge } from '@overpunch/sanity-ui-compat'
 import { AcquisitionPanel, DataHealthPanel, JourneyPanel, OverviewPanel, TypefaceInterestPanel } from './panels'
+import { FirstVisitGuide } from './FirstVisitGuide'
 
 /**
  * Control rows — range buttons, panel tabs, source status.
@@ -1039,6 +1040,9 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 						{COMPARED_TABS.includes(activePanel) && <BasisSelector value={compare} onChange={setCompare} />}
 					</Stack>
 				</Flex>
+
+				{/* Once per browser: what each tab answers, above the tabs it explains */}
+				<FirstVisitGuide onOpen={setActivePanel} />
 
 				<PanelTabs value={activePanel} onChange={setActivePanel} />
 
