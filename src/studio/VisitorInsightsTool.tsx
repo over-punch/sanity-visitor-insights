@@ -1,12 +1,12 @@
 /**
- * The Visitor Insights Studio tool.
+ * The Analytics Studio tool (package and tool name: visitor-insights).
  *
  * One range control drives every panel, implemented once here as a proper radiogroup with
  * roving tabindex — repeating a bespoke toggle per panel is how keyboard behaviour ends up
  * inconsistent between them.
  */
 
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, Button, Card, Container, Flex, Heading, Spinner, Stack, Text } from '@overpunch/sanity-ui-compat'
 import type { RangeKey, ReportName, SourceName, SourceStatus } from '../types'
 import { knownShortfall, useReport, type ReportState } from './useReport'
@@ -17,7 +17,7 @@ import { NoticeList, Section, panelStack } from './Figure'
 import { COMPARISON, COMPARISON_STYLE, COMPARISON_TEXT, withAlpha } from './palette'
 import { Badge } from '@overpunch/sanity-ui-compat'
 import { AcquisitionPanel, DataHealthPanel, JourneyPanel, OverviewPanel, TypefaceInterestPanel } from './panels'
-import { FirstVisitGuide } from './FirstVisitGuide'
+import { FirstVisitGuide, isFirstVisit, rememberVisit } from './FirstVisitGuide'
 
 /**
  * Control rows — range buttons, panel tabs, source status.
@@ -214,7 +214,7 @@ const GA4_ONLY_TABS = ['acquisition', 'journey', 'typeface-interest']
  * same report it always did — the two resolved to the same cache key, so the split was never a
  * fetch boundary.
  */
-const PANELS: Array<{ id: string; report: ReportName; label: string }> = [
+export const PANELS: ReadonlyArray<{ id: string; report: ReportName; label: string }> = [
 	{ id: 'overview', report: 'measurement-health', label: 'Overview' },
 	{ id: 'acquisition', report: 'acquisition', label: 'Acquisition' },
 	{ id: 'typeface-interest', report: 'typeface-interest', label: 'Typeface interest' },
@@ -223,9 +223,18 @@ const PANELS: Array<{ id: string; report: ReportName; label: string }> = [
 
 /** Options supplied by the plugin config, carried on the Sanity tool definition. */
 export interface VisitorInsightsToolProps {
+	/** Base URL of the site serving the reports, e.g. `https://www.dardenstudio.com`. */
 	apiBaseUrl: string
+	/** The site's name, used for accessible naming. */
 	siteLabel: string
+	/** The tool's title, shown as its heading. Defaults to `Analytics`. */
+	title?: string
+	/** Path the site mounts the report route at. Defaults to `/api/visitor-insights`. */
+	apiPath?: string
 }
+
+/** The default tool title. */
+export const DEFAULT_TITLE = 'Analytics'
 
 /**
  * What Sanity actually hands a tool component.
@@ -402,26 +411,32 @@ const SOURCE_LABEL: Record<SourceName, string> = {
  *
  * Renders nothing when everything answered, so the healthy case stays quiet.
  */
-function SourceStatusRow({ sources }: { sources: Partial<Record<SourceName, SourceStatus>> }): React.ReactElement | null {
-	const degraded = (Object.entries(sources) as Array<[SourceName, SourceStatus]>).filter(([, s]) => s.status !== 'ok')
-	if (degraded.length === 0) return null
+export function SourceStatusRow({ sources }: { sources: Partial<Record<SourceName, SourceStatus>> }): React.ReactElement | null {
+	const entries = Object.entries(sources) as Array<[SourceName, SourceStatus]>
+	const failing = entries.filter(([, s]) => s.status === 'error')
+	// A source the site deliberately does not use is not missing data. TDF has no Mailchimp, and a
+	// permanent "Incomplete data" banner taught its staff to ignore the one banner that matters.
+	const unused = entries.filter(([, s]) => s.status === 'unconfigured').map(([name]) => SOURCE_LABEL[name])
 
 	return (
-		<Card padding={3} radius={2} tone="caution" border>
-			<Flex gap={3} align="center" wrap="wrap">
-				<Text size={1} weight="semibold">Incomplete data:</Text>
-				{degraded.map(([name, status]) => (
-					<Flex key={name} gap={2} align="center">
-						<Badge tone={status.status === 'error' ? 'critical' : 'default'} fontSize={0}>
-							{SOURCE_LABEL[name]}
-						</Badge>
-						<Text size={1} muted>
-							{status.status === 'error' ? status.message : 'not configured for this site'}
-						</Text>
+		<>
+			{failing.length > 0 && (
+				<Card padding={3} radius={2} tone="caution" border>
+					<Flex gap={3} align="center" wrap="wrap">
+						<Text size={1} weight="semibold">Some figures are missing:</Text>
+						{failing.map(([name, status]) => (
+							<Flex key={name} gap={2} align="center">
+								<Badge tone="critical" fontSize={0}>{SOURCE_LABEL[name]}</Badge>
+								<Text size={1} muted>{status.status === 'error' ? status.message : ''}</Text>
+							</Flex>
+						))}
 					</Flex>
-				))}
-			</Flex>
-		</Card>
+				</Card>
+			)}
+			{unused.length > 0 && (
+				<Text size={0} muted>Not used on this site: {unused.join(', ')}.</Text>
+			)}
+		</>
 	)
 }
 
@@ -474,7 +489,8 @@ function PanelTabs({ value, onChange }: { value: string; onChange: (next: string
 						id={`tab-${panel.id}`}
 						role="tab"
 						aria-selected={selected}
-						aria-controls={`panel-${panel.id}`}
+						// Only the selected tab's panel exists, so only it may be referenced.
+						aria-controls={selected ? `panel-${panel.id}` : undefined}
 						tabIndex={selected ? 0 : -1}
 						style={tabStyle(selected)}
 						onClick={() => onChange(panel.id)}
@@ -515,7 +531,8 @@ function CoverageRibbon({ ratio }: { ratio: number | null }): React.ReactElement
 		return (
 			<Text size={0} muted>
 				Figures marked (GA4) on this tab come from Google Analytics. How much of your traffic it is
-				seeing has not been checked for this window — open Overview to measure it.
+				seeing has not been checked for this window; the Overview tab checks it when the site
+				has both Google Analytics and Vercel page counts.
 			</Text>
 		)
 	}
@@ -541,9 +558,9 @@ function CoverageRibbon({ ratio }: { ratio: number | null }): React.ReactElement
 			    applies. "Data health explains the rest" went because the tab is named in the strip
 			    directly above this card. */}
 			<Text size={1}>
-				Google Analytics is seeing about {seen}% of your traffic here, so treat the figures below
-				as roughly {multiplier === null ? 'many times' : `${multiplier}×`} low. Anything marked
-				(orders) is exact — do not scale it.
+				Google Analytics is seeing about {seen}% of your visits here, so the Google Analytics
+				figures below are roughly {multiplier === null ? 'many times' : `${multiplier}×`} too low.
+				Order and revenue figures come from your orders and are exact — do not scale them.
 			</Text>
 		</Card>
 	)
@@ -750,21 +767,31 @@ function ReportPanel({
 	tabId,
 	report,
 	apiBaseUrl,
+	apiPath,
 	range,
 	custom,
 	compare,
 	onBrush,
+	onUsable,
 }: {
 	/** The tab being drawn. No longer the same as `report`: two tabs share one envelope. */
 	tabId: string
 	report: ReportName
 	apiBaseUrl: string
+	/** Path the site mounts the route at. */
+	apiPath?: string
+	/** Told whether this report produced figures, so the tool can hold the first-visit guide back. */
+	onUsable?: (usable: boolean) => void
 	range: RangeKey
 	custom: { start: string; end: string }
 	compare?: 'previous-period' | 'same-period-last-year'
 	onBrush?: (start: string, end: string) => void
 }): React.ReactElement {
-	const { state, reload } = useReport<unknown>({ apiBaseUrl, report, range, custom, compare })
+	const { state, reload } = useReport<unknown>({ apiBaseUrl, apiPath, report, range, custom, compare })
+	useEffect(() => {
+		if (state.status === 'ready') onUsable?.(true)
+		else if (state.status === 'error') onUsable?.(false)
+	}, [state.status, onUsable])
 	// Data health additionally shows the configuration checks. Fetched only on that tab, so the
 	// four tabs that do not show them do not pay for them.
 	// A fixed range: runDiagnostics takes none — it probes the present configuration — so keying it
@@ -772,6 +799,7 @@ function ReportPanel({
 	// Week→Month→Quarter switch and cached three copies of one answer.
 	const diagnostics = useReport<unknown>({
 		apiBaseUrl,
+		apiPath,
 		report: 'diagnostics',
 		range: 'week',
 		enabled: tabId === 'overview',
@@ -786,8 +814,8 @@ function ReportPanel({
 				? `${PANELS.find((p) => p.id === tabId)?.label ?? tabId} updated for ${range === 'custom' ? `${custom.start} to ${custom.end}` : `the selected ${range}`}`
 				: state.status === 'error'
 					? state.disabled
-						? 'Visitor insights is switched off for this site'
-						: `Report failed: ${state.message}`
+						? 'Analytics is switched off for this site'
+						: state.message
 					: ''
 
 	return (
@@ -812,14 +840,16 @@ function ReportPanel({
 			)}
 
 			{state.status === 'error' && (
-				// A switched-off site is a configuration state, not a fault: it gets a neutral card
-				// and no retry, because retrying cannot change the answer. Everything else keeps
-				// the critical tone and the retry.
-				<Card padding={4} radius={2} tone={state.disabled ? 'transparent' : 'critical'} border>
+				// A switched-off site, or a source it has not connected, is a setup state, not a
+				// fault: a neutral card and no retry, because retrying cannot change the answer.
+				// Only a failure the server marks retryable gets the button.
+				<Card padding={4} radius={2} tone={state.disabled || state.setup ? 'transparent' : 'critical'} border>
 					<Stack space={3}>
-						{state.disabled && <Text size={1} weight="medium">Switched off</Text>}
-						<Text size={1} muted={state.disabled}>{state.message}</Text>
-						{!state.disabled && (
+						<Text size={1} weight="medium">
+							{state.disabled ? 'Switched off' : state.setup ? 'Not set up yet' : 'Could not load this report'}
+						</Text>
+						<Text size={1} muted={state.disabled || state.setup}>{state.message}</Text>
+						{state.retryable && (
 							<Box>
 								{/* A plain button. The shim's DOM fallback drops `text`, `mode` and `fontSize`, so
 								    this rendered as an unlabelled zero-size control — on the one screen
@@ -831,6 +861,12 @@ function ReportPanel({
 						)}
 					</Stack>
 				</Card>
+			)}
+
+			{state.status === 'ready' && state.newerContract && (
+				<Text size={0} muted>
+					The site&rsquo;s Analytics is newer than this Studio&rsquo;s, so some figures may not show. Updating the Studio plugin fixes this.
+				</Text>
 			)}
 
 			{state.status === 'ready' && (
@@ -911,7 +947,7 @@ class PanelBoundary extends React.Component<
 	}
 
 	componentDidCatch(error: Error) {
-		console.error('Visitor insights: panel render failed:', error.message)
+		console.error('Analytics: panel render failed:', error.message)
 	}
 
 	render() {
@@ -947,6 +983,8 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 	const apiBaseUrl = props.tool?.options?.apiBaseUrl ?? props.apiBaseUrl ?? ''
 	// Kept for the document title and accessible naming, no longer printed as a subtitle.
 	const siteLabel = props.tool?.options?.siteLabel ?? props.siteLabel ?? ''
+	const title = props.tool?.options?.title ?? props.title ?? DEFAULT_TITLE
+	const apiPath = props.tool?.options?.apiPath ?? props.apiPath
 
 	/*
 	 * The view a link asked for, read once at mount.
@@ -993,6 +1031,27 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 
 	const [activePanel, setActivePanel] = useState<string>(linkedTab ?? 'overview')
 
+	/*
+	 * The first-visit guide: offered only once a report has actually loaded. It used to open on the
+	 * first paint, on a site where every tab was about to fail, and was marked seen the moment it
+	 * was picked from — so the one visit it was for was spent describing tabs that showed nothing.
+	 */
+	const [usable, setUsable] = useState(false)
+	const [guideOpen, setGuideOpen] = useState(false)
+	const onUsable = useCallback((next: boolean) => { if (next) setUsable(true) }, [])
+	React.useEffect(() => {
+		if (usable && isFirstVisit()) setGuideOpen(true)
+	}, [usable])
+	/** Close the guide, remember it, and move focus to the tab picked so it is not dropped. */
+	const closeGuide = useCallback((tabId?: string) => {
+		rememberVisit()
+		setGuideOpen(false)
+		if (tabId) {
+			setActivePanel(tabId)
+			if (typeof document !== 'undefined') requestAnimationFrame(() => document.getElementById(`tab-${tabId}`)?.focus())
+		}
+	}, [])
+
 	// And write it back, so the address bar always describes what is on screen.
 	//
 	// replaceState, not pushState: Sanity owns the history stack for its own navigation, and adding
@@ -1018,7 +1077,7 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 		// Named for assistive technology even though the name is not printed: a Studio user with
 		// several tabs open hears which site's figures these are, without the heading repeating
 		// what the Studio navigation already says.
-		<Container width={4} padding={4} as="section" aria-label={siteLabel ? `Visitor insights for ${siteLabel}` : 'Visitor insights'}>
+		<Container width={4} padding={4} as="section" aria-label={siteLabel ? `${title} for ${siteLabel}` : title}>
 			{/* Defines --vi-comparison once for the whole tool. It carries a per-theme pair where the
 			    browser supports light-dark(), and every use site carries the balanced colour as a
 			    var() fallback, so this element failing to render degrades rather than breaks. */}
@@ -1028,7 +1087,7 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 					{/* No site name. The tool is mounted inside that site's own Studio, which already
 					    says whose it is in the navigation — repeating it was a line of chrome
 					    where the range and its dates are the useful context. */}
-					<Heading size={2}>Visitor insights</Heading>
+					<Heading as="h1" size={2}>{title}</Heading>
 					<Stack space={2}>
 						<RangeSelector value={range} custom={custom} onChange={setRange} onCustomChange={setCustom} />
 						{/* Only where a delta is actually drawn.
@@ -1041,10 +1100,15 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 					</Stack>
 				</Flex>
 
-				{/* Once per browser: what each tab answers, above the tabs it explains */}
-				<FirstVisitGuide onOpen={setActivePanel} />
+				{/* Once per browser, after a report has loaded: what each tab answers, above the tabs */}
+				{guideOpen && <FirstVisitGuide onClose={closeGuide} />}
 
-				<PanelTabs value={activePanel} onChange={setActivePanel} />
+				<Flex align="center" justify="space-between" gap={3} wrap="wrap">
+					<PanelTabs value={activePanel} onChange={setActivePanel} />
+					{!guideOpen && usable && (
+						<button type="button" style={inlineClear} onClick={() => setGuideOpen(true)}>What each tab answers</button>
+					)}
+				</Flex>
 
 				{/* The constraint, stated where it applies, on every panel.
 				    Once a span can be dragged, a reader is regularly in a window nobody chose from
@@ -1129,9 +1193,11 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 								tabId={active?.id ?? 'overview'}
 								report={active?.report ?? 'measurement-health'}
 								apiBaseUrl={apiBaseUrl}
+								apiPath={apiPath}
 								range={range}
 								custom={custom}
 								compare={compare}
+								onUsable={onUsable}
 								onBrush={(start, end) => { if (range !== 'custom') setRangeBeforeBrush(range); setCustom({ start, end }); setRange('custom') }}
 							/>
 						</PanelBoundary>

@@ -1,6 +1,6 @@
-// Analytics first-visit guide: what each tab answers, in plain words, shown until the reader picks a tab from it or dismisses it, and remembered per browser.
-import React, { useEffect, useState } from 'react'
-import { Button, Card, Flex, Heading, Stack, Text } from '@overpunch/sanity-ui-compat'
+// Analytics first-visit guide: what each tab answers, shown once a report has loaded, until the reader picks a tab or dismisses it; reopenable from the tool.
+import React, { useEffect, useRef } from 'react'
+import { Card, Flex, Heading, Stack, Text } from '@overpunch/sanity-ui-compat'
 
 /** localStorage key recording that this browser has seen the guide (value '1'). */
 export const FIRST_VISIT_KEY = 'overpunch.analytics.guided'
@@ -17,10 +17,10 @@ export interface GuideEntry {
 
 /** The tabs in the order they appear, each with the question it answers. */
 export const GUIDE_ENTRIES: GuideEntry[] = [
-	{ id: 'overview', question: 'Was this week normal?', answer: 'Overview: one sentence on revenue, orders and traffic against the previous window, then the figures and a timeline.' },
-	{ id: 'acquisition', question: 'Where do visitors come from?', answer: 'Acquisition: traffic sources and the pages visits start on.' },
-	{ id: 'typeface-interest', question: 'Which typefaces are people looking at, and which sell?', answer: 'Typeface interest: engagement per typeface, the weights that sell, and how licences sell.' },
-	{ id: 'journey', question: 'Where do visitors drop off before buying?', answer: 'Journey: the steps from first visit to a licence sale, and other outcomes like sign-ups.' },
+	{ id: 'overview', question: 'Was this period normal?', answer: 'Overview: one sentence on revenue, orders and visits against the period before, then the figures and a timeline.' },
+	{ id: 'acquisition', question: 'Where do visitors come from?', answer: 'Acquisition: where visits come from, and the pages they start on.' },
+	{ id: 'typeface-interest', question: 'Which typefaces are people looking at, and which sell?', answer: 'Typeface interest: views and sales per typeface, the weights that sell, and which licences sell.' },
+	{ id: 'journey', question: 'How far do visitors get towards buying?', answer: 'Journey: how many visitors reach each step towards a licence sale, plus enquiries and sign-ups. Steps this site does not record are marked.' },
 ]
 
 /**
@@ -39,7 +39,7 @@ export function isFirstVisit(): boolean {
 /**
  * Records that the guide was seen. A failure only means it shows again next time.
  */
-function rememberVisit(): void {
+export function rememberVisit(): void {
 	try {
 		window.localStorage.setItem(FIRST_VISIT_KEY, '1')
 	} catch {
@@ -47,47 +47,57 @@ function rememberVisit(): void {
 	}
 }
 
-/**
- * First-visit guide card. Renders nothing once seen in this browser.
- * @param props.onOpen - switches to the tab the reader picked
- */
-export function FirstVisitGuide({ onOpen }: { onOpen: (tabId: string) => void }): React.ReactElement | null {
-	// Read after mount, so server and first client render agree
-	const [show, setShow] = useState(false)
-	useEffect(() => {
-		setShow(isFirstVisit())
-	}, [])
-	if (!show) return null
+/** Shared look for the guide's plain buttons: no UI-kit Button, whose props the compat fallback drops. */
+const plainButton: React.CSSProperties = {
+	background: 'none',
+	border: 'none',
+	color: 'inherit',
+	cursor: 'pointer',
+	font: 'inherit',
+	padding: 0,
+	textAlign: 'left',
+	width: '100%',
+}
 
-	/** Hides the guide for good, then opens the picked tab if there is one. */
-	const close = (tabId?: string) => {
-		rememberVisit()
-		setShow(false)
-		if (tabId) onOpen(tabId)
-	}
+/**
+ * First-visit guide card. Presentational: the tool decides when it is open, so it can wait until
+ * a report has actually loaded — a guide to tabs that cannot show anything is a promise broken —
+ * and so the reader can bring it back.
+ *
+ * Focus moves to the card's heading when it opens; picking a tab hands focus to that tab (the
+ * tool does that in `onClose`), so a keyboard user is never dropped on the page body.
+ *
+ * @param props.onClose - closes the guide; with a tab id, also opens that tab
+ */
+export function FirstVisitGuide({ onClose }: { onClose: (tabId?: string) => void }): React.ReactElement {
+	const headingRef = useRef<HTMLDivElement | null>(null)
+	useEffect(() => {
+		headingRef.current?.focus()
+	}, [])
 
 	return (
 		<Card padding={4} radius={3} tone="primary" border>
 			<Stack space={4}>
 				<Flex justify="space-between" align="flex-start" gap={3}>
 					<Stack space={2}>
-						<Heading as="h2" size={1}>What this answers</Heading>
-						<Text size={1} muted>Each tab answers one question. Pick one to start; this guide won&rsquo;t show again.</Text>
+						<div ref={headingRef} tabIndex={-1} style={{ outline: 'none' }}>
+							<Heading as="h2" size={1}>What each tab answers</Heading>
+						</div>
+						<Text size={1} muted>Pick one to start. You can bring this back with &ldquo;What each tab answers&rdquo; above the tabs.</Text>
 					</Stack>
-					{/* A plain button, so the label cannot vanish under the compat shim's DOM fallback (see PanelTabs) */}
-					<button type="button" onClick={() => close()} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, font: 'inherit', textDecoration: 'underline' }}>
+					<button type="button" onClick={() => onClose()} style={{ ...plainButton, width: 'auto', padding: 4, textDecoration: 'underline' }}>
 						Dismiss
 					</button>
 				</Flex>
 				<Flex gap={3} wrap="wrap">
 					{GUIDE_ENTRIES.map((entry) => (
-						<Card key={entry.id} radius={2} border style={{ flex: '1 1 14rem' }}>
-							<Button mode="bleed" padding={3} style={{ width: '100%', textAlign: 'left' }} onClick={() => close(entry.id)}>
+						<Card key={entry.id} radius={2} border padding={3} style={{ flex: '1 1 14rem' }}>
+							<button type="button" style={plainButton} onClick={() => onClose(entry.id)}>
 								<Stack space={2}>
 									<Text size={1} weight="semibold">{entry.question}</Text>
 									<Text size={1} muted>{entry.answer}</Text>
 								</Stack>
-							</Button>
+							</button>
 						</Card>
 					))}
 				</Flex>

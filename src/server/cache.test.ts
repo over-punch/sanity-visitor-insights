@@ -22,7 +22,12 @@ describe('cacheKey', () => {
 	})
 
 	it('treats an absent part as empty rather than as the string "undefined"', () => {
-		expect(cacheKey(['vi', undefined])).toBe('vi|')
+		expect(cacheKey(['vi', undefined])).toBe(cacheKey(['vi', '']))
+		expect(cacheKey(['vi', undefined])).not.toContain('undefined')
+	})
+
+	it('cannot be made to collide by a separator inside a part', () => {
+		expect(cacheKey(['a|b', 'c'])).not.toBe(cacheKey(['a', 'b|c']))
 	})
 
 	it('separates the two comparison baselines for one report and range', () => {

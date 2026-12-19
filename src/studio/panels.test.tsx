@@ -46,7 +46,7 @@ import {
 	spread,
 	visitorsPerOrder,
 } from './panels'
-import { PanelBoundary, ReadyReport, VisitorInsightsTool } from './VisitorInsightsTool'
+import { PanelBoundary, ReadyReport, SourceStatusRow, VisitorInsightsTool } from './VisitorInsightsTool'
 
 // The tool mounts a panel, and the panel's hook calls useClient(), which needs a Studio source
 // context these tests deliberately do not build. The contract under test is the props shape, so the
@@ -58,7 +58,7 @@ vi.mock('sanity', () => ({
 }))
 import visitorInsights from '../index'
 import { ContainmentBar, Delta, LicenceLadder, SPACE, EstimateDotPlot, FunnelChart, RatioFigure, MetricFigure, NoticeList, ProportionChart, Section, SectionTitle, SortableTable, isContainment, splitGrid } from './Figure'
-import { holdsPreviousAnswer } from './useReport'
+import { describeFailure, envelopeProblem, holdsPreviousAnswer, isSafeApiBase, reportCacheKey, reportUrl } from './useReport'
 import { ok, partial, unavailable } from '../types'
 import { UI } from '@overpunch/sanity-ui-compat'
 
@@ -577,7 +577,7 @@ describe('VisitorInsightsTool props contract', () => {
 		)
 		// The name is not printed as a subtitle any more; it names the region for assistive tech,
 		// which is still evidence the nested options reached the component.
-		expect(html).toContain('Visitor insights for Example Foundry')
+		expect(html).toContain('Analytics for Example Foundry')
 	})
 
 	it('still accepts flat props, for direct use outside a Studio', () => {
@@ -587,7 +587,7 @@ describe('VisitorInsightsTool props contract', () => {
 				siteLabel: 'Flat Props Foundry',
 			}),
 		)
-		expect(html).toContain('Visitor insights for Flat Props Foundry')
+		expect(html).toContain('Analytics for Flat Props Foundry')
 	})
 
 	it('renders rather than throwing when no options arrive at all', () => {
@@ -1526,7 +1526,7 @@ describe('chrome sits on the side of the figures that matches what it does', () 
 				envelope={{
 					report: 'measurement-health',
 					range: { start: '2026-06-08', end: '2026-09-05', timezone: 'UTC' },
-					sources: { ga4: { status: 'degraded', detail: 'not configured for this site' } },
+					sources: { mailchimp: { status: 'unconfigured' } },
 					notices: ['A standing caveat about this site.'],
 					data,
 					comparison: { range: { start: '2026-03-10', end: '2026-06-07' }, data, provisional: false },
@@ -1547,7 +1547,7 @@ describe('chrome sits on the side of the figures that matches what it does', () 
 	// The axis is whether the block changes how the figures below it are READ, not whether it is
 	// about the instrument.
 	for (const [chrome, why] of [
-		['not configured for this site', 'explains why the panel below it is empty'],
+		['Not used on this site', 'explains why the panel below it is empty'],
 		['the network dropped', 'says the figures are stale before they are read'],
 		['Changes are against', 'is the legend for every delta beneath it'],
 	] as const) {
@@ -5047,12 +5047,53 @@ describe('the comparison basis actually reaches the fetch', () => {
 	it('still reads compare when building the request', () => {
 		// If this stops being true the dependency above is pointless, and vice versa — the pair is
 		// what makes the toggle work.
-		expect(source).toContain("query.set('compare', compare)")
+		const url = reportUrl({ apiBaseUrl: 'https://x.test', report: 'acquisition', range: 'month', compare: 'same-period-last-year' })
+		expect(new URL(url).searchParams.get('compare')).toBe('same-period-last-year')
+		// A report that draws no delta is not asked for one.
+		const journey = reportUrl({ apiBaseUrl: 'https://x.test', report: 'journey', range: 'month', compare: 'same-period-last-year' })
+		expect(new URL(journey).searchParams.has('compare')).toBe(false)
 	})
 
 	it('keeps the basis in the cache key, so two baselines cannot share an answer', () => {
-		const key = readFileSync(new URL('./useReport.ts', import.meta.url), 'utf8')
-		expect(key).toContain('compare')
+		expect(reportCacheKey('b', 'acquisition', 'month', undefined, 'previous-period'))
+			.not.toBe(reportCacheKey('b', 'acquisition', 'month', undefined, 'same-period-last-year'))
+		// …and out of it where it changes nothing, so one answer is not stored twice.
+		expect(reportCacheKey('b', 'journey', 'month', undefined, 'previous-period'))
+			.toBe(reportCacheKey('b', 'journey', 'month', undefined, 'same-period-last-year'))
+	})
+})
+
+describe('the Studio request seams', () => {
+	it('builds the route from a configurable path and trims slashes', () => {
+		expect(reportUrl({ apiBaseUrl: 'https://www.site.test/', report: 'diagnostics', range: 'week' }))
+			.toBe('https://www.site.test/api/visitor-insights/diagnostics?range=week')
+		expect(reportUrl({ apiBaseUrl: '', apiPath: '/internal/analytics/', report: 'journey', range: 'custom', custom: { start: '2026-01-01', end: '2026-01-31' } }))
+			.toBe('/internal/analytics/journey?range=custom&start=2026-01-01&end=2026-01-31')
+	})
+
+	it('only sends the session token over https or to a local server', () => {
+		expect(isSafeApiBase('https://www.dardenstudio.com')).toBe(true)
+		expect(isSafeApiBase('')).toBe(true)
+		expect(isSafeApiBase('http://localhost:3000')).toBe(true)
+		expect(isSafeApiBase('http://dardenstudio.com')).toBe(false)
+		expect(isSafeApiBase('http://localhost.evil.test')).toBe(false)
+	})
+
+	it('uses the server\'s own sentence for a failure and only offers a retry that could work', () => {
+		expect(describeFailure(403, { error: 'Your Studio account does not have access to these reports.' }))
+			.toMatchObject({ message: 'Your Studio account does not have access to these reports.', retryable: false })
+		expect(describeFailure(409, { error: 'Google Analytics is not set up.', unavailableSource: 'ga4', retryable: false }))
+			.toMatchObject({ setup: true, retryable: false })
+		expect(describeFailure(502, null)).toMatchObject({ retryable: true })
+		expect(describeFailure(502, null).message).not.toMatch(/\d{3}/)
+		expect(describeFailure(503, { error: 'Analytics is switched off for this site.', disabled: true })).toMatchObject({ disabled: true, retryable: false })
+	})
+
+	it('refuses a 200 that is not an envelope for the report asked for', () => {
+		expect(envelopeProblem('<html>', 'journey')).not.toBeNull()
+		expect(envelopeProblem({ report: 'acquisition', range: {}, notices: [], sources: {}, data: {} }, 'journey')).not.toBeNull()
+		expect(envelopeProblem({ report: 'journey', range: {}, sources: {}, data: {} }, 'journey')).not.toBeNull()
+		expect(envelopeProblem({ report: 'journey', range: {}, notices: [], sources: {}, data: {} }, 'journey')).toBeNull()
 	})
 })
 
@@ -5307,5 +5348,24 @@ describe('the tool does not say things that are not true', () => {
 		if (sentence === -1) return
 		// The funnel's first rung renders before the sentence that refers back to it.
 		expect(html.indexOf('>Landed<')).toBeLessThan(sentence)
+	})
+})
+
+describe('Analytics naming and source rows', () => {
+	it('uses the title option as the heading, defaulting to Analytics', () => {
+		const named = render(React.createElement(VisitorInsightsTool, { apiBaseUrl: 'https://x.test', siteLabel: 'S', title: 'Shop analytics' }))
+		expect(named).toContain('Shop analytics</span></h1>')
+		const plain = render(React.createElement(VisitorInsightsTool, { apiBaseUrl: 'https://x.test', siteLabel: 'S' }))
+		expect(plain).toContain('Analytics</span></h1>')
+		expect(plain).not.toMatch(/Visitor insights|>Insights</)
+	})
+
+	it('does not raise a caution for a source the site deliberately does not use', () => {
+		const html = renderToStaticMarkup(<ThemeProvider theme={theme}><SourceStatusRow sources={{ ga4: { status: 'ok' }, mailchimp: { status: 'unconfigured' } }} /></ThemeProvider>)
+		expect(html).toContain('Not used on this site: Mailchimp.')
+		expect(html).not.toContain('Some figures are missing')
+		const failing = renderToStaticMarkup(<ThemeProvider theme={theme}><SourceStatusRow sources={{ ga4: { status: 'error', message: 'Google Analytics is not connected yet (developer setup).' } }} /></ThemeProvider>)
+		expect(failing).toContain('Some figures are missing')
+		expect(failing).not.toMatch(/VISITOR_INSIGHTS|_KEY|_TOKEN/)
 	})
 })

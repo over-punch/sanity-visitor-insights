@@ -1,7 +1,7 @@
-// Tests for the Analytics first-visit guide: it points only at real tabs in their order, shows once per browser, and stays hidden when storage is blocked.
+// Tests for the Analytics first-visit guide: it describes the real tabs in order, shows once per browser, and stays hidden when storage is blocked.
 import { afterEach, describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { FIRST_VISIT_KEY, GUIDE_ENTRIES, isFirstVisit } from './FirstVisitGuide'
+import { FIRST_VISIT_KEY, GUIDE_ENTRIES, isFirstVisit, rememberVisit } from './FirstVisitGuide'
+import { PANELS } from './VisitorInsightsTool'
 
 /** A minimal window.localStorage for the node test environment. */
 function installStorage(store: Map<string, string>, blocked = false): void {
@@ -24,18 +24,15 @@ afterEach(() => {
 
 describe('First-visit guide', () => {
 	it('describes exactly the tabs the tool has, in the same order', () => {
-		const source = readFileSync(new URL('./VisitorInsightsTool.tsx', import.meta.url), 'utf8')
-		const block = source.slice(source.indexOf('const PANELS'), source.indexOf(']', source.indexOf('const PANELS')))
-		const tabIds = [...block.matchAll(/id: '([^']+)'/g)].map((m) => m[1])
-		expect(tabIds.length).toBeGreaterThan(2)
-		expect(GUIDE_ENTRIES.map((e) => e.id)).toEqual(tabIds)
+		expect(PANELS.length).toBeGreaterThan(2)
+		expect(GUIDE_ENTRIES.map((e) => e.id)).toEqual(PANELS.map((p) => p.id))
 	})
 
-	it('is mounted above the tabs and opens the picked tab', () => {
-		const source = readFileSync(new URL('./VisitorInsightsTool.tsx', import.meta.url), 'utf8')
-		const guide = source.indexOf('<FirstVisitGuide onOpen={setActivePanel} />')
-		expect(guide).toBeGreaterThan(-1)
-		expect(guide).toBeLessThan(source.indexOf('<PanelTabs value={activePanel}'))
+	it('records the visit so it does not show again', () => {
+		const store = new Map<string, string>()
+		installStorage(store)
+		rememberVisit()
+		expect(isFirstVisit()).toBe(false)
 	})
 
 	it('shows on a first visit and not once the key is set', () => {

@@ -25,7 +25,8 @@ const store = new Map<string, Entry<unknown>>()
 
 /** Build a stable cache key from the parts that determine a response. */
 export function cacheKey(parts: Array<string | number | undefined>): string {
-	return parts.map((p) => String(p ?? '')).join('|')
+	// JSON, not a joined string: with '|' as a separator ['a|b', 'c'] and ['a', 'b|c'] were one key.
+	return JSON.stringify(parts.map((p) => String(p ?? '')))
 }
 
 /**

@@ -7,7 +7,8 @@
 
 import { definePlugin } from 'sanity'
 import { resolveIcon } from '@overpunch/sanity-ui-compat/icons'
-import { VisitorInsightsTool, type VisitorInsightsToolProps } from './studio/VisitorInsightsTool'
+import { DEFAULT_TITLE, VisitorInsightsTool, type VisitorInsightsToolProps } from './studio/VisitorInsightsTool'
+import { isSafeApiBase } from './studio/useReport'
 
 /** Chart glyph, resolved against whichever @sanity/icons major the Studio has installed. */
 const ChartIcon = resolveIcon('ChartUpwardIcon', 'chart-upward')
@@ -15,16 +16,21 @@ const ChartIcon = resolveIcon('ChartUpwardIcon', 'chart-upward')
 /** Options for the Studio plugin. */
 export interface VisitorInsightsPluginOptions {
 	/**
-	 * Base URL of the site serving the reports, e.g. `https://dardenstudio.com`.
-	 * Same-origin studios can pass an empty string.
+	 * Base URL of the site serving the reports — the exact host that answers, e.g.
+	 * `https://www.dardenstudio.com`. An apex that redirects to `www` breaks the cross-origin
+	 * preflight, so use the final host. Must be https (localhost is allowed for development). An
+	 * empty string means the Studio is served from the site itself, which none of the current
+	 * foundries do — their Studios are on `*.sanity.studio`.
 	 */
 	apiBaseUrl: string
-	/** Label shown in the tool header. */
+	/** The site's name, used for accessible naming. */
 	siteLabel: string
-	/** Tool name in the Studio URL. Defaults to `visitor-insights`. */
+	/** Tool name in the Studio URL. Defaults to `visitor-insights`, so existing links keep working. */
 	name?: string
-	/** Title in the Studio nav. Defaults to `Insights`. */
+	/** Title in the Studio nav and the tool heading. Defaults to `Analytics`. */
 	title?: string
+	/** Path the site mounts the report route at. Defaults to `/api/visitor-insights`. */
+	apiPath?: string
 	/**
 	 * Restrict the tool to these Sanity roles. Omit to show it to every Studio user.
 	 * These panels read order-derived conversion figures, so gating to administrators is
@@ -34,13 +40,13 @@ export interface VisitorInsightsPluginOptions {
 }
 
 /**
- * Visitor Insights — visitor-behaviour analytics inside the Studio.
+ * Analytics — visitor-behaviour and order analytics inside the Studio.
  *
  * @example
  * ```ts
  * plugins: [
  *   visitorInsights({
- *     apiBaseUrl: 'https://dardenstudio.com',
+ *     apiBaseUrl: 'https://www.dardenstudio.com',
  *     siteLabel: 'Darden Studio',
  *     roles: ['administrator'],
  *   }),
@@ -48,7 +54,10 @@ export interface VisitorInsightsPluginOptions {
  * ```
  */
 export const visitorInsights = definePlugin<VisitorInsightsPluginOptions>((options) => {
-	const { apiBaseUrl, siteLabel, name = 'visitor-insights', title = 'Insights', roles } = options
+	const { apiBaseUrl, siteLabel, name = 'visitor-insights', title = DEFAULT_TITLE, apiPath, roles } = options
+	if (typeof apiBaseUrl === 'string' && !isSafeApiBase(apiBaseUrl)) {
+		console.error(`Analytics: apiBaseUrl "${apiBaseUrl}" is not https; the tool will refuse to send the Studio session to it.`)
+	}
 
 	return {
 		name: '@overpunch/sanity-visitor-insights',
@@ -66,7 +75,7 @@ export const visitorInsights = definePlugin<VisitorInsightsPluginOptions>((optio
 					title,
 					icon: ChartIcon,
 					component: VisitorInsightsTool,
-					options: { apiBaseUrl, siteLabel } satisfies VisitorInsightsToolProps,
+					options: { apiBaseUrl, siteLabel, title, apiPath } satisfies VisitorInsightsToolProps,
 				},
 			]
 		},
@@ -76,7 +85,7 @@ export const visitorInsights = definePlugin<VisitorInsightsPluginOptions>((optio
 export default visitorInsights
 
 export { VisitorInsightsTool, type VisitorInsightsToolProps } from './studio/VisitorInsightsTool'
-export { knownShortfall, useReport, type ReportState, type UseReportOptions } from './studio/useReport'
+export { DEFAULT_API_PATH, forgetReports, knownShortfall, useReport, type ReportState, type UseReportOptions } from './studio/useReport'
 export { decodeView, encodeView, mergeIntoHash, type ViewState } from './studio/urlState'
 export { MetricFigure, Delta, FunnelChart, NoticeList, SortableTable, formatCount, formatMoney, formatPercent } from './studio/Figure'
 export { ChartData, ProportionChart } from './studio/Figure'
