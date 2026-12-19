@@ -120,7 +120,14 @@ export interface MeasurementHealthData {
 	orderStatuses: Record<string, number>
 	/** Share of sessions that granted consent, where the event exists. */
 	consentRate: MetricValue
-	/** Plain-language reading of the numbers above, for a non-analyst audience. */
+	/**
+	 * Plain-language reading of the measurement, for a non-analyst audience.
+	 *
+	 * The single owner of the MEASUREMENT narrative is the server, here. The Studio's Overview
+	 * verdict owns the BUSINESS line (revenue, orders, traffic) and only cites the shortfall figure;
+	 * it does not re-derive this sentence. Before 0.81.0 both sides wrote overlapping measurement
+	 * prose and could disagree.
+	 */
 	interpretation: string
 }
 

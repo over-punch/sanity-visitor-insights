@@ -148,7 +148,7 @@ export async function typefaceInterest(input: TypefaceInterestInput): Promise<Ty
 		])))
 		: null
 	const licencePending = sanity && config.orders.licenceFields
-		? settle(countLicenceTiers(sanity, orderOptions, config.orders.typefacesField, config.orders.licenceFields))
+		? settle(countLicenceTiers(sanity, orderOptions, config.orders.typefacesField, config.orders.licenceFields, config.orders.licenceTierShape))
 		: null
 
 	// ONE batch, not N+1 concurrent calls. TDF names five tester events, which meant six concurrent

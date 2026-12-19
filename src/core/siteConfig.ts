@@ -149,6 +149,23 @@ export interface OrdersConfig {
 	 * unavailable rather than empty.
 	 */
 	licenceFields?: Record<string, string>
+	/**
+	 * The sub-field names inside each licence tier object, when they differ from Darden's
+	 * `{ value, label, yearsValue, yearsLabel }`. Omit to use those.
+	 */
+	licenceTierShape?: Partial<LicenceTierShape>
+}
+
+/** The sub-fields of one licence tier object on an order. */
+export interface LicenceTierShape {
+	/** The tier's rung number; 0 or absent means the type was not bought. */
+	value: string
+	/** The tier's label as shown at checkout. */
+	label: string
+	/** The term in years, numeric. */
+	termValue: string
+	/** The term's label, e.g. "Perpetual". */
+	termLabel: string
 }
 
 /**
@@ -305,6 +322,9 @@ export function validateSiteConfig(config: Partial<SiteAnalyticsConfig> | undefi
 		['orders.currencyField', config.orders?.currencyField],
 	]
 
+	for (const [slot, name] of Object.entries(config.orders?.licenceTierShape ?? {})) {
+		if (typeof name === 'string') fieldSlots.push([`orders.licenceTierShape.${slot}`, name])
+	}
 	for (const name of Object.keys(config.orders?.licenceFields ?? {})) {
 		fieldSlots.push([`orders.licenceFields.${name}`, name])
 	}

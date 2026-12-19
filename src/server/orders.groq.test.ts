@@ -112,3 +112,16 @@ describe('order counters against real order documents', () => {
 		expect(typefaceTitleProjection('typefaces', null)).toBe('typefaces[]->{ title }')
 	})
 })
+
+describe('licence tiers on a site with its own tier field names', () => {
+	it('reads tiers through a configured shape', async () => {
+		const { countLicenceTiers } = await import('./orders')
+		const docs = [{
+			_id: 'o1', _type: 'order', _createdAt: '2026-08-21T10:00:00Z', total: 100,
+			lines: [{ desktop: { rung: 2, name: '6–15 users', years: 1, yearsName: '1 year' } }],
+		}]
+		const client = datasetClient(docs)
+		const rows = await countLicenceTiers(client, orderQueryOptions({ documentType: 'order', totalField: 'total' }, RANGE), 'lines', { desktop: 'Desktop' }, { value: 'rung', label: 'name', termValue: 'years', termLabel: 'yearsName' })
+		expect(rows).toEqual([expect.objectContaining({ type: 'Desktop', tier: '6–15 users', term: '1 year', tierValue: 2, orders: 1 })])
+	})
+})

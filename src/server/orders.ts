@@ -32,6 +32,7 @@
  */
 
 import { formatInTimeZone, zonedDayEndUtc, zonedDayStartUtc } from '../core/ranges'
+import type { LicenceTierShape } from '../core/siteConfig'
 
 /** Fields safe to read from an order. Nothing here identifies a person. */
 const SAFE_ORDER_FIELDS = ['_createdAt']
@@ -181,6 +182,9 @@ export interface LicenceFieldMap {
 	/** Field name on the order's typeface entry to the human label for that licence type. */
 	[fieldName: string]: string
 }
+
+/** Darden's licence tier sub-fields, the default shape. */
+export const DEFAULT_LICENCE_TIER_SHAPE: LicenceTierShape = { value: 'value', label: 'label', termValue: 'yearsValue', termLabel: 'yearsLabel' }
 
 /** One licence tier, as an order records it. */
 export interface LicenceTier {
@@ -762,13 +766,18 @@ export async function countLicenceTiers(
 	options: OrderQueryOptions,
 	typefacesField: string | null,
 	licenceFields: LicenceFieldMap,
+	tierShape: Partial<LicenceTierShape> = {},
 ): Promise<LicenceTier[] | null> {
 	const fieldNames = Object.keys(licenceFields)
 	if (!typefacesField || fieldNames.length === 0) return null
+	// Projected under fixed aliases, so the counting below reads one shape whatever a site calls them.
+	const shape: LicenceTierShape = { ...DEFAULT_LICENCE_TIER_SHAPE, ...tierShape }
 
 	// Projects only the tier objects. No customer field is named, and the tier object itself holds
 	// nothing but a number, two labels and a term.
-	const tierProjection = fieldNames.map((name) => `${name}{ value, label, yearsValue, yearsLabel }`).join(', ')
+	const tierProjection = fieldNames
+		.map((name) => `${name}{ "value": ${shape.value}, "label": ${shape.label}, "yearsValue": ${shape.termValue}, "yearsLabel": ${shape.termLabel} }`)
+		.join(', ')
 	const query = `*[${orderFilter(options.documentType, options.excludeFilter)}]${projection(options, [
 		`"licences": ${typefacesField}[]{ ${tierProjection} }`,
 	])}`
