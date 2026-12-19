@@ -1,5 +1,9 @@
 /**
- * Request authentication and CORS for the report handler.
+ * Studio-session authentication and CORS for any site API route a Sanity Studio calls.
+ *
+ * Neutral on purpose: Analytics uses it, and so do unrelated routes (deploy-unblock, specimen
+ * regeneration), so nothing here is named or logged as Analytics. Published as the
+ * `@overpunch/sanity-visitor-insights/studio-auth` subpath and still re-exported from `/server`.
  *
  * The Studio forwards its own Sanity session token and this verifies it against Sanity. A shared
  * secret was the obvious alternative and is the wrong one: the Studio bundle is served publicly, so
@@ -26,12 +30,60 @@ export interface HandlerResponse {
 	end(): void
 }
 
+import { createHash } from 'node:crypto'
+
+/** Prefix on every log line from this module. Neutral, because non-Analytics routes use it too. */
+const LOG_PREFIX = 'Studio auth:'
+
+/** How long the session check may take before the request is refused, in milliseconds. */
+export const VERIFY_TIMEOUT_MS = 5_000
+
+/**
+ * How long a verified session is remembered, in milliseconds (0..60 000).
+ *
+ * The Studio opens several reports at once and each used to cost a round trip to Sanity before
+ * any cache could answer. Short enough that a revoked session or a role change lands within a
+ * minute; keyed by a hash so no token is held in memory.
+ */
+export const VERIFY_CACHE_MS = 30_000
+
 /** A verified Sanity Studio user. */
 export interface StudioUser {
 	id: string
 	name?: string
 	email?: string
 	roles?: Array<{ name: string }>
+	/** Present on some Sanity responses; a robot/API token is never a Studio session. */
+	provider?: string
+	/** Present on some Sanity responses for API tokens. */
+	isRobot?: boolean
+}
+
+/** Verified sessions by token hash, with the instant they expire. */
+const verified = new Map<string, { user: StudioUser; expires: number }>()
+
+/** Hash a token so it can key a cache without being stored. */
+function tokenKey(projectId: string, token: string): string {
+	return createHash('sha256').update(`${projectId}\u0000${token}`).digest('hex')
+}
+
+/**
+ * Whether a `/users/me` answer describes an API (robot) token rather than a person.
+ *
+ * Sanity documents `/users/me` as requiring a user session, so a robot token should already be
+ * refused there; this is the second line, for any response that still identifies itself as one.
+ * These reports are for people signed in to the Studio, and a token that can be pasted into a
+ * script has no business reading them.
+ *
+ * @param user - the parsed `/users/me` response
+ */
+export function isRobotUser(user: StudioUser): boolean {
+	return user.isRobot === true || user.provider === 'robot' || user.provider === 'token'
+}
+
+/** Drop every remembered session. For tests. */
+export function clearVerifiedSessions(): void {
+	verified.clear()
 }
 
 /** Outcome of verifying a request's Studio token. */
@@ -59,24 +111,41 @@ export async function verifyStudioRequest(req: HandlerRequest, sanityProjectId: 
 	if (!token) return { ok: false, reason: 'no-token' }
 	if (!sanityProjectId) {
 		// Fail closed rather than silently authorising everything if the env is misconfigured.
-		console.error('Visitor insights: Sanity project id not configured — cannot verify Studio requests')
+		console.error(`${LOG_PREFIX} Sanity project id not configured — cannot verify Studio requests`)
+		return { ok: false, reason: 'not-configured' }
+	}
+	// The id is interpolated into a hostname, so anything but a project id shape is refused.
+	if (!/^[a-z0-9-]+$/i.test(sanityProjectId)) {
+		console.error(`${LOG_PREFIX} Sanity project id is not a valid id — cannot verify Studio requests`)
 		return { ok: false, reason: 'not-configured' }
 	}
 
+	const key = tokenKey(sanityProjectId, token)
+	const remembered = verified.get(key)
+	if (remembered && remembered.expires > Date.now()) return { ok: true, user: remembered.user }
+
+	const controller = new AbortController()
+	const timer = setTimeout(() => controller.abort(), VERIFY_TIMEOUT_MS)
 	try {
 		const response = await fetch(`https://${sanityProjectId}.api.sanity.io/v2021-06-07/users/me`, {
 			headers: { Authorization: `Bearer ${token}` },
+			signal: controller.signal,
 		})
 		if (!response.ok) return { ok: false, reason: `sanity-${response.status}` }
 
 		const user = (await response.json()) as StudioUser | null
 		// Sanity answers 200 with a null id for an unauthenticated request rather than a 401.
 		if (!user || !user.id) return { ok: false, reason: 'no-user' }
+		if (isRobotUser(user)) return { ok: false, reason: 'robot-token' }
 
+		verified.set(key, { user, expires: Date.now() + VERIFY_CACHE_MS })
 		return { ok: true, user }
 	} catch (e) {
-		console.error('Visitor insights: Studio token verification failed:', (e as Error).message)
-		return { ok: false, reason: 'verify-error' }
+		const reason = controller.signal.aborted ? 'verify-timeout' : 'verify-error'
+		console.error(`${LOG_PREFIX} Studio token verification failed (${reason}):`, (e as Error).message)
+		return { ok: false, reason }
+	} finally {
+		clearTimeout(timer)
 	}
 }
 
@@ -114,15 +183,10 @@ export function applyCors(req: HandlerRequest, res: HandlerResponse, allowedOrig
 }
 
 /**
- * Guard a report endpoint. Responds 401 and returns null when the caller cannot be verified.
- *
- * @returns the verified user, or null when the request has already been answered with a 401
- */
-/**
  * Whether a Studio user holds at least one of the required roles.
  *
- * Pure and exported so the decision can be tested without a network round trip, and so a consumer
- * can apply the same rule to its own routes. A user with no roles array holds nothing — absence is
+ * Pure and exported (from `/studio-auth` and `/server`) so the decision can be tested without a
+ * network round trip, and so a consumer can apply the same rule to its own routes. A user with no roles array holds nothing — absence is
  * never treated as permission.
  *
  * @param user - the verified Studio user
@@ -134,16 +198,30 @@ export function hasRequiredRole(user: StudioUser, requiredRoles: readonly string
 	return held.some((role) => requiredRoles.includes(role))
 }
 
+/**
+ * Guard a Studio-called endpoint. Responds 401/403 and returns null when the caller cannot be
+ * verified or lacks a required role.
+ *
+ * Every response from a guarded route is marked `Cache-Control: private, no-store`: it carries
+ * figures for one signed-in person and must never sit in a shared cache.
+ *
+ * @param req - the incoming request
+ * @param res - the response, answered here on failure
+ * @param sanityProjectId - project the session must belong to
+ * @param requiredRoles - roles that grant access; empty or omitted means any signed-in user
+ * @returns the verified user, or null when the request has already been answered
+ */
 export async function requireStudioUser(
 	req: HandlerRequest,
 	res: HandlerResponse,
 	sanityProjectId: string,
 	requiredRoles?: readonly string[],
 ): Promise<StudioUser | null> {
+	res.setHeader('Cache-Control', 'private, no-store')
 	const result = await verifyStudioRequest(req, sanityProjectId)
 
 	if (!result.ok) {
-		console.error(`Visitor insights: rejected unauthenticated request (${result.reason}) on ${req.url ?? 'unknown'}`)
+		console.error(`${LOG_PREFIX} rejected unauthenticated request (${result.reason}) on ${req.url ?? 'unknown'}`)
 		res.status(401).json({ error: 'Not authorised. Sign in to the Studio and try again.' })
 		return null
 	}
@@ -157,7 +235,7 @@ export async function requireStudioUser(
 	// Hiding a tool from a menu is not access control.
 	if (requiredRoles && requiredRoles.length > 0) {
 		if (!hasRequiredRole(result.user, requiredRoles)) {
-			console.error(`Visitor insights: rejected ${result.user.id} lacking any of [${requiredRoles.join(', ')}] on ${req.url ?? 'unknown'}`)
+			console.error(`${LOG_PREFIX} rejected ${result.user.id} lacking any of [${requiredRoles.join(', ')}] on ${req.url ?? 'unknown'}`)
 			res.status(403).json({ error: 'Your Studio account does not have access to these reports.' })
 			return null
 		}

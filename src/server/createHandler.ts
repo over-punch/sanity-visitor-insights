@@ -24,7 +24,7 @@ import {
 import { assertValidSiteConfig, type SiteAnalyticsConfig } from '../core/siteConfig'
 import { coverageNotices } from '../core/cutover'
 import { type ComparisonBasis, previousRange, provisionalDates, resolveCustomRange, resolveRange, provisionalNotice } from '../core/ranges'
-import { applyCors, requireStudioUser, type HandlerRequest, type HandlerResponse } from './auth'
+import { applyCors, requireStudioUser, type HandlerRequest, type HandlerResponse } from './studioAuth'
 import { createGa4Client, type Ga4Client } from './ga4'
 import { createVercelClient, type VercelClient } from './vercel'
 import { createMailchimpClient, type MailchimpClient } from './mailchimp'
@@ -193,7 +193,7 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 		} else if (!serviceAccount) {
 			sources.ga4 = { status: 'error', message: 'Service account missing or unparseable' }
 		} else {
-			ga4 = createGa4Client(config.ga4.propertyId, serviceAccount, { hostnames: config.ga4.hostnames })
+			ga4 = createGa4Client(config.ga4.propertyId, serviceAccount, { hostnames: config.ga4.hostnames, serverSentEvents: config.ga4.serverSentEvents })
 			sources.ga4 = { status: 'ok' }
 		}
 

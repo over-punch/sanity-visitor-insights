@@ -7,8 +7,8 @@
  */
 
 export { createVisitorInsightsHandler, ENV_VARS, type HandlerOptions } from './server/createHandler'
-export type { HandlerRequest, HandlerResponse, StudioUser } from './server/auth'
-export { verifyStudioRequest, requireStudioUser, applyCors } from './server/auth'
+export type { HandlerRequest, HandlerResponse, StudioUser } from './server/studioAuth'
+export { verifyStudioRequest, requireStudioUser, applyCors, hasRequiredRole, isRobotUser } from './server/studioAuth'
 export { countLicenceTiers, countOrders, countOrdersByTypeface, orderQueryOptions, UNKNOWN_STATUS } from './server/orders'
 export { captureModel, fromEmail, fromOrders, fromPageviews, grossUp } from './core/capture'
 export { createMailchimpClient, datacenterFromKey } from './server/mailchimp'
