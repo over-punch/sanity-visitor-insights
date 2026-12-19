@@ -456,22 +456,20 @@ async function runReport(report: string, ctx: RunContext): Promise<unknown> {
 			// the reported source status — and null coverage is treated as passing by the split's
 			// own gate, so a Sanity outage silently switched off the over-attribution guard and the
 			// revenue split rendered as sound on a double-firing tag.
-			const counted = sanity && config.orders
-				? await countOrders(sanity, orderQueryOptions(config.orders, range)).catch((e: Error) => {
-					console.error('Visitor insights: order counts unavailable for acquisition:', e.message)
-					notices.push('Your orders could not be read for this range, so revenue cannot be split by channel and the check on GA4 over-attribution could not run.')
-					return null
-				})
+			// Started, not awaited: the order count runs alongside acquisition's GA4 calls.
+			const actuals = sanity && config.orders
+				? countOrders(sanity, orderQueryOptions(config.orders, range)).then(
+					(counted) => ({ revenue: counted.revenue, orders: counted.total, ordersMissingTotal: counted.ordersMissingTotal }),
+					(e: Error) => {
+						console.error('Visitor insights: order counts unavailable for acquisition:', e.message)
+						notices.push('Your orders could not be read for this range, so revenue cannot be split by channel and the check on Google Analytics over-counting could not run.')
+						return null
+					},
+				)
 				: null
-			return acquisition({
-				config, range, ga4, notices,
-				// The gap travels with them. `revenue` sums only orders carrying an amount while
-				// `total` counts all of them, so the two describe different sets of orders and the
-				// panel joined them in one sentence as though they did not.
-				actuals: counted
-					? { revenue: counted.revenue, orders: counted.total, ordersMissingTotal: counted.ordersMissingTotal }
-					: null,
-			})
+			// The gap travels with them. `revenue` sums only orders carrying an amount while `total`
+			// counts all of them, so the two describe different sets of orders.
+			return acquisition({ config, range, ga4, notices, actuals })
 		}
 
 		case 'journey': {

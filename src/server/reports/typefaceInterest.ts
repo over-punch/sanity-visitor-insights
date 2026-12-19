@@ -14,6 +14,8 @@
  *      test and make the ratio meaningless.
  */
 
+import { settle, unwrap } from '../settle'
+import { cacheKey, withCache } from '../cache'
 import type { LibraryCoverageData, StyleDemandData, TypefaceInterestData, TypefaceInterestRow } from '../../reportData'
 import type { DateRange, MetricValue } from '../../types'
 import { ok, partial, unavailable } from '../../types'
@@ -21,6 +23,10 @@ import type { SiteAnalyticsConfig } from '../../core/siteConfig'
 import { applyCoverage, coverageForAny } from '../../core/cutover'
 import { eventNamesFilter, type Ga4Client, type Ga4Report } from '../ga4'
 import { countLibraryCoverage, countLicenceTiers, countOrdersByTypeface, countStyleDemand, orderQueryOptions, type LicenceTier, type SanityQueryClient } from '../orders'
+
+/** How long the whole-history style figures are reused, in milliseconds. They move by one order at a time. */
+const HISTORY_TTL_MS = 30 * 60 * 1000
+
 
 /** GA4 event evidencing a typeface page view. */
 const VIEW_EVENT = 'view_item'
@@ -128,6 +134,23 @@ export async function typefaceInterest(input: TypefaceInterestInput): Promise<Ty
 		...(testCoverage.status === 'none' ? [] : testerEvents.map((event) => ({ key: 'test', events: [event] }))),
 	]
 
+	// The Sanity reads do not depend on GA4 or on each other, so they start now, alongside the GA4
+	// batch. They used to form a four-stage waterfall: GA4, then orders, then styles, then tiers.
+	const orderOptions = orderQueryOptions(config.orders, range)
+	const typefacePending = sanity ? settle(countOrdersByTypeface(sanity, orderOptions, config.orders.typefacesField)) : null
+	// Style demand and library coverage ignore the range — they pool the whole order history — so
+	// they are cached by site alone. They were re-run in full for every range and every comparison.
+	const fontType = config.orders.fontType
+	const stylePending = sanity && fontType
+		? settle(withCache(cacheKey(['vi-styles', config.siteId]), HISTORY_TTL_MS, () => Promise.all([
+			countStyleDemand(sanity, orderOptions, config.orders.typefacesField),
+			countLibraryCoverage(sanity, orderOptions, config.orders.typefacesField, fontType),
+		])))
+		: null
+	const licencePending = sanity && config.orders.licenceFields
+		? settle(countLicenceTiers(sanity, orderOptions, config.orders.typefacesField, config.orders.licenceFields))
+		: null
+
 	// ONE batch, not N+1 concurrent calls. TDF names five tester events, which meant six concurrent
 	// requests for this window — and, once the comparison window was added, twelve against a
 	// property whose concurrency ceiling is ten. A 429 on any one of them rejected the whole report.
@@ -180,11 +203,7 @@ export async function typefaceInterest(input: TypefaceInterestInput): Promise<Ty
 	let libraryCoverage: LibraryCoverageData | null = null
 	if (sanity) {
 		try {
-			const counts = await countOrdersByTypeface(
-				sanity,
-				orderQueryOptions(config.orders, range),
-				config.orders.typefacesField,
-			)
+			const counts = await unwrap(typefacePending!)
 			ordersMeasured = true
 			if (counts) {
 				bought = new Map(Object.entries(counts.byTypeface))
@@ -192,23 +211,19 @@ export async function typefaceInterest(input: TypefaceInterestInput): Promise<Ty
 				ordersMissingTotal = counts.ordersMissingTotal
 				unattributedRevenue = counts.unattributedRevenue
 			}
-
-			// Opt-in, and a failure here must not cost the panel its table. Every order already
-			// records the styles it licensed; this is the first thing to read them.
-			if (config.orders.fontType) {
-				try {
-					const [demand, coverage] = await Promise.all([
-						countStyleDemand(sanity, orderQueryOptions(config.orders, range), config.orders.typefacesField),
-						countLibraryCoverage(sanity, orderQueryOptions(config.orders, range), config.orders.typefacesField, config.orders.fontType),
-					])
-					styleDemand = demand
-					libraryCoverage = coverage
-				} catch (e) {
-					console.error('Visitor insights: style demand query failed:', (e as Error).message)
-				}
-			}
 		} catch (e) {
 			console.error('Visitor insights: per-typeface order count failed:', (e as Error).message)
+		}
+		// Opt-in, and a failure here must not cost the panel its table. Every order already
+		// records the styles it licensed; this is the first thing to read them.
+		if (stylePending) {
+			try {
+				const [demand, coverage] = await unwrap(stylePending)
+				styleDemand = demand
+				libraryCoverage = coverage
+			} catch (e) {
+				console.error('Visitor insights: style demand query failed:', (e as Error).message)
+			}
 		}
 	}
 
@@ -360,14 +375,9 @@ export async function typefaceInterest(input: TypefaceInterestInput): Promise<Ty
 	// the most trustworthy thing on this panel and the answer to the live pricing question: which
 	// tier sells, at what term.
 	let licences: LicenceTier[] | null = null
-	if (sanity && config.orders.licenceFields) {
+	if (licencePending) {
 		try {
-			licences = await countLicenceTiers(
-				sanity,
-				orderQueryOptions(config.orders, range),
-				config.orders.typefacesField,
-				config.orders.licenceFields,
-			)
+			licences = await unwrap(licencePending)
 		} catch (e) {
 			console.error('Visitor insights: licence tier count failed:', (e as Error).message)
 		}

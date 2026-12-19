@@ -38,6 +38,7 @@ import type { MailchimpClient } from '../mailchimp'
 const EMAIL_SETTLE_DAYS = 3
 import { eventNamesFilter, sumFirstMetric, type Ga4Client } from '../ga4'
 import type { VercelClient } from '../vercel'
+import { settle, unwrap } from '../settle'
 import { zonedDay, countOrders, orderQueryOptions, UNKNOWN_STATUS, type SanityQueryClient } from '../orders'
 
 /** Whole days covered by a range, inclusive of both ends. */
@@ -266,6 +267,18 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 	/** GA4 sessions whose medium is email, for the campaign-cohort capture estimate. */
 	let emailSessions: number | null = null
 
+	// The four sources are independent, so the three that are not GA4 start now and are awaited
+	// where their figures are needed. They used to run one after another, so the slowest tab in
+	// the tool paid the sum of four round trips instead of the longest of them.
+	const vercelPending = vercel ? settle(vercel.pageviews(range.start, range.end)) : null
+	const ordersPending = sanity ? settle(countOrders(sanity, orderQueryOptions(config.orders, range))) : null
+	const mailchimpPending = mailchimp
+		? settle(Promise.all([
+			mailchimp.audience({ start: range.start, end: range.end }),
+			mailchimp.campaigns({ start: range.start, end: range.end, timezone: range.timezone }),
+		]))
+		: null
+
 	if (ga4) {
 		try {
 			// One batched call rather than three separate quota-charged requests.
@@ -419,7 +432,7 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 	let vercelIncompleteWindows = 0
 	if (vercel) {
 		try {
-			const result = await vercel.pageviews(range.start, range.end)
+			const result = await unwrap(vercelPending!)
 			// Null rather than zero when Vercel's response did not carry the figure: this panel
 			// exists to distinguish "measured nothing" from "did not measure", and it must hold
 			// itself to that first.
@@ -458,7 +471,7 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 	let ordersWithTotal: number | null = null
 	if (sanity) {
 		try {
-			const counts = await countOrders(sanity, orderQueryOptions(config.orders, range))
+			const counts = await unwrap(ordersPending!)
 			orders = ok(counts.total)
 			orderTotal = counts.total
 			ordersByDate = counts.byDate
@@ -637,10 +650,7 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 
 	if (mailchimp) {
 		try {
-			const [list, sent] = await Promise.all([
-				mailchimp.audience({ start: range.start, end: range.end }),
-				mailchimp.campaigns({ start: range.start, end: range.end, timezone: range.timezone }),
-			])
+			const [list, sent] = await unwrap(mailchimpPending!)
 
 			audience = ok(list.members)
 			audienceGrowth = list.membersAtStart === null

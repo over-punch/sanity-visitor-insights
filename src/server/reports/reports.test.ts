@@ -2469,13 +2469,18 @@ describe('the revenue total and the order count describe the same orders', () =>
 		expect(data.ordersMissingTotal).toBe(58)
 	})
 
-	it('wires the gap through the handler, which has no other reachable seam', () => {
-		// The handler needs live credentials to run a report, so the only way to pin this wiring is
-		// to read it. A mutation that dropped the field from the actuals object left every other test
-		// in this suite green.
-		const source = readFileSync(new URL('../createHandler.ts', import.meta.url), 'utf8')
-		const actuals = source.slice(source.indexOf('actuals:'), source.indexOf('actuals:') + 400)
-		expect(actuals).toContain('ordersMissingTotal: counted.ordersMissingTotal')
+	it('accepts the actuals as a promise, which is how the handler passes them', async () => {
+		// The handler starts the order count alongside the GA4 calls and hands the promise over, so
+		// the gap has to survive arriving late.
+		const data = await acquisition({
+			config: siteConfig(),
+			range,
+			ga4: createFakeGa4Client({ single: () => makeGa4Report([]) }),
+			notices: [],
+			actuals: Promise.resolve({ revenue: 100, orders: 4, ordersMissingTotal: 1 }),
+		})
+		expect(data.ordersMissingTotal).toBe(1)
+		expect(data.actualOrders).toBe(4)
 	})
 })
 
@@ -2560,11 +2565,11 @@ describe('where visitors arrived sits with where they came from', () => {
 
 	it('keeps the source table when the landing-page query fails', async () => {
 		// Supplementary. Losing it must not cost the panel the thing it is named for.
-		let first = true
+		// Chosen by what is asked, not by call order: the three GA4 calls now start together.
 		const ga4 = createFakeGa4Client({
-			single: () => {
-				if (first) { first = false; return makeGa4Report([{ dimensions: ['google', 'Organic Search', 'organic', '(not set)'], metrics: [151, 96] }]) }
-				throw new Error('landing pages unavailable')
+			single: (request) => {
+				if (request.dimensions?.[0]?.name === 'landingPagePlusQueryString') throw new Error('landing pages unavailable')
+				return makeGa4Report([{ dimensions: ['google', 'Organic Search', 'organic', '(not set)'], metrics: [151, 96] }])
 			},
 		})
 		const data = await acquisition({ config: siteConfig(), range, ga4, notices: [] })
@@ -2763,5 +2768,40 @@ describe('landing paths leave the server without personal query data', () => {
 		expect(sanitiseLandingPath('/fonts/omnes?utm_source=news&gclid=XYZ&cart=123')).toBe('/fonts/omnes?utm_source=news')
 		expect(sanitiseLandingPath('/licence?licensee=tok#frag')).toBe('/licence')
 		expect(sanitiseLandingPath('/')).toBe('/')
+	})
+})
+
+describe('independent sources run together', () => {
+	it('reuses the whole-history style figures across ranges instead of re-scanning', async () => {
+		const { clearCache } = await import('../cache')
+		clearCache()
+		const queries: string[] = []
+		const sanity = { async fetch<T>(query: string): Promise<T> { queries.push(query); return [] as T } }
+		const config = { ...siteConfig(), siteId: 'style-cache', orders: { ...siteConfig().orders, typefacesField: 'typefaces', fontType: 'font' } }
+		const ga4 = createFakeGa4Client({ single: () => makeGa4Report([]) })
+		await typefaceInterest({ config, range, ga4, sanity })
+		await typefaceInterest({ config, range: { ...range, start: '2026-01-01' }, ga4, sanity })
+		const styleScans = queries.filter((q) => q.includes('weightName'))
+		expect(styleScans).toHaveLength(1)
+		clearCache()
+	})
+
+	it('starts the journey funnel without waiting for the per-step totals', async () => {
+		let funnelStartedBeforeTotalsResolved = false
+		let totalsResolved = false
+		const ga4 = {
+			async runReport() { return makeGa4Report([]) },
+			async batchRunReports(requests: unknown[]) {
+				await new Promise((resolve) => setTimeout(resolve, 5))
+				totalsResolved = true
+				return requests.map(() => makeGa4Report([]))
+			},
+			async runFunnelReport() {
+				funnelStartedBeforeTotalsResolved = !totalsResolved
+				throw new Error('No funnel in this test')
+			},
+		}
+		await journey(siteConfig(), ga4 as never, range, [])
+		expect(funnelStartedBeforeTotalsResolved).toBe(true)
 	})
 })

@@ -11,6 +11,7 @@
  * table look more complete than it is.
  */
 
+import { settle, unwrap } from '../settle'
 import type { AcquisitionData, LandingPage, SourceRow } from '../../reportData'
 import type { DateRange } from '../../types'
 import { sumFirstMetric, type Ga4Client } from '../ga4'
@@ -75,15 +76,17 @@ export interface AcquisitionInput {
 	 * GA4's split gives a figure that is right in scale and honest about its derivation, which is
 	 * the whole reason to hold both sources.
 	 */
-	actuals?: { revenue: number | null; orders: number | null; ordersMissingTotal?: number | null } | null
+	actuals?: AcquisitionActuals | null | Promise<AcquisitionActuals | null>
 	notices?: string[]
 }
 
-/**
- * Run the acquisition report.
- *
- * @param input - the site config, range and GA4 client
- */
+/** Sanity's exact figures for the window, carried into the acquisition split. */
+export interface AcquisitionActuals {
+	revenue: number | null
+	orders: number | null
+	ordersMissingTotal?: number | null
+}
+
 /**
  * The key both GA4 queries agree on: the four attribution dimensions, in order.
  *
@@ -97,9 +100,62 @@ function attributionKey(dimensions: Array<string | undefined>): string {
 	return dimensions.slice(0, 4).map((d) => d ?? '').join('\u0000')
 }
 
+/**
+ * Run the acquisition report.
+ *
+ * @param input - the site config, range and GA4 client
+ */
 export async function acquisition(input: AcquisitionInput): Promise<AcquisitionData> {
-	const { config, range, ga4, notices, actuals } = input
+	const { config, range, ga4, notices } = input
+	// May arrive as a promise, so the handler's order count runs alongside the GA4 calls.
+	const actualsPending = Promise.resolve(input.actuals ?? null)
 	const limit = input.limit ?? 25
+
+	// The purchase attribution and the landing pages do not depend on the session query, so all
+	// three GA4 calls start together; they used to run one after another.
+	const purchasePending = settle(ga4.runReport({
+		dimensions: [
+			{ name: 'sessionSource' },
+			{ name: 'sessionDefaultChannelGroup' },
+			{ name: 'sessionMedium' },
+			{ name: 'sessionCampaignName' },
+		],
+		/*
+		 * REVENUE, not the purchase count, is what the split has to be built from.
+		 *
+		 * Applying a count share to a money total assumes every channel's average order is the
+		 * same size, and this codebase argues at length that it is not — orders.ts justifies
+		 * reading totals precisely because "a $30 web licence and a $400 multi-seat desktop
+		 * licence are the same integer". One design-press referral bringing a single foundry-wide
+		 * licence, against ten organic sessions bringing web licences, would have been printed at
+		 * a tenth of the revenue it actually earned.
+		 *
+		 * GA4's revenue was declined here on the grounds that its currency handling depends on
+		 * property configuration. That objection was about FORMATTING and does not apply: a share
+		 * is a ratio, so the unit cancels. Only the shape is taken from GA4; the money still
+		 * comes from Sanity.
+		 *
+		 * The count is kept alongside it, for the floor and for saying how thin the sample is.
+		 */
+		metrics: [{ name: 'ecommercePurchases' }, { name: 'purchaseRevenue' }],
+		dateRanges: [{ startDate: range.start, endDate: range.end }],
+		limit: 250,
+		metricAggregations: ['TOTAL'],
+	}))
+	const landingPending = settle(ga4.runReport({
+		// landingPagePlusQueryString, not landingPage. The bare dimension strips the query, so
+		// every paid landing page collapsed into its organic twin and no utm_ or gclid survived
+		// — which made the one table that could have distinguished an ad landing page from the
+		// page it copies unable to tell them apart.
+		dimensions: [{ name: 'landingPagePlusQueryString' }],
+		// Engagement alongside volume. Ranked by sessions alone, a page delivering 200 arrivals
+		// that leave immediately looks identical to one that feeds the shop, so the table listed
+		// the busiest pages rather than the ones worth doing something about.
+		metrics: [{ name: 'sessions' }, { name: 'engagedSessions' }],
+		dateRanges: [{ startDate: range.start, endDate: range.end }],
+		orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+		limit: 25,
+	}))
 
 	const report = await ga4.runReport({
 		// Campaign and medium alongside source. Without them every campaign, ad group and keyword
@@ -195,35 +251,7 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 	/** Whether GA4 held more attributed purchases than it returned, making every share a subtotal. */
 	let purchasesTruncated = false
 	try {
-		const purchaseReport = await ga4.runReport({
-			dimensions: [
-				{ name: 'sessionSource' },
-				{ name: 'sessionDefaultChannelGroup' },
-				{ name: 'sessionMedium' },
-				{ name: 'sessionCampaignName' },
-			],
-			/*
-			 * REVENUE, not the purchase count, is what the split has to be built from.
-			 *
-			 * Applying a count share to a money total assumes every channel's average order is the
-			 * same size, and this codebase argues at length that it is not — orders.ts justifies
-			 * reading totals precisely because "a $30 web licence and a $400 multi-seat desktop
-			 * licence are the same integer". One design-press referral bringing a single foundry-wide
-			 * licence, against ten organic sessions bringing web licences, would have been printed at
-			 * a tenth of the revenue it actually earned.
-			 *
-			 * GA4's revenue was declined here on the grounds that its currency handling depends on
-			 * property configuration. That objection was about FORMATTING and does not apply: a share
-			 * is a ratio, so the unit cancels. Only the shape is taken from GA4; the money still
-			 * comes from Sanity.
-			 *
-			 * The count is kept alongside it, for the floor and for saying how thin the sample is.
-			 */
-			metrics: [{ name: 'ecommercePurchases' }, { name: 'purchaseRevenue' }],
-			dateRanges: [{ startDate: range.start, endDate: range.end }],
-			limit: 250,
-			metricAggregations: ['TOTAL'],
-		})
+		const purchaseReport = await unwrap(purchasePending)
 		purchasesAvailable = true
 
 		// The purchase query's own quality flags, which were read off the session query and never off
@@ -309,6 +337,7 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 	const MIN_TRACKED_PURCHASES = 5
 	const MIN_COVERAGE = 0.25
 	const MAX_COVERAGE = 1.2
+	const actuals = await actualsPending
 	const coverage = actuals?.orders != null && actuals.orders > 0 ? trackedPurchases / actuals.orders : null
 
 	// Unknown coverage does NOT pass. It was treated as passing, so whenever the order count could
@@ -373,20 +402,7 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 	// to return it on that query. Quota is unchanged: one request leaves journey and arrives here.
 	let topLandingPages: LandingPage[] = []
 	try {
-		const landings = await ga4.runReport({
-			// landingPagePlusQueryString, not landingPage. The bare dimension strips the query, so
-			// every paid landing page collapsed into its organic twin and no utm_ or gclid survived
-			// — which made the one table that could have distinguished an ad landing page from the
-			// page it copies unable to tell them apart.
-			dimensions: [{ name: 'landingPagePlusQueryString' }],
-			// Engagement alongside volume. Ranked by sessions alone, a page delivering 200 arrivals
-			// that leave immediately looks identical to one that feeds the shop, so the table listed
-			// the busiest pages rather than the ones worth doing something about.
-			metrics: [{ name: 'sessions' }, { name: 'engagedSessions' }],
-			dateRanges: [{ startDate: range.start, endDate: range.end }],
-			orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-			limit: 25,
-		})
+		const landings = await unwrap(landingPending)
 
 		// Query strings are reduced to campaign tags before anything leaves the server. The raw
 		// dimension carries whatever a link put there — password-reset tokens with an email address,

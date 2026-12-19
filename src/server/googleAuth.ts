@@ -8,6 +8,7 @@
  */
 
 import { createSign } from 'node:crypto'
+import { fetchWithTimeout } from './fetchWithTimeout'
 
 /** Read-only scope for the GA4 Data API — the least privilege this package needs. */
 const ANALYTICS_READONLY_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly'
@@ -34,6 +35,15 @@ interface CachedToken {
 
 /** Access tokens are cached per service account for their lifetime. */
 const tokenCache = new Map<string, CachedToken>()
+
+/**
+ * Token exchanges in flight, by service account. Several reports start at once on a cold instance,
+ * and each used to sign and exchange its own assertion; they now share one.
+ */
+const pendingTokens = new Map<string, Promise<string>>()
+
+/** How long the token exchange may take, in milliseconds. */
+const TOKEN_TIMEOUT_MS = 8_000
 
 /** Base64url without padding, as JWT requires. */
 function base64url(input: string | Buffer): string {
@@ -92,6 +102,20 @@ export async function getAccessToken(key: ServiceAccountKey): Promise<string> {
 		return cached.token
 	}
 
+	const pending = pendingTokens.get(key.client_email)
+	if (pending) return pending
+	const exchange = exchangeToken(key, now).finally(() => pendingTokens.delete(key.client_email))
+	pendingTokens.set(key.client_email, exchange)
+	return exchange
+}
+
+/**
+ * Sign an assertion and exchange it for an access token, caching the result.
+ *
+ * @param key - the service account
+ * @param now - the current time in whole seconds
+ */
+async function exchangeToken(key: ServiceAccountKey, now: number): Promise<string> {
 	const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
 	const claims = base64url(
 		JSON.stringify({
@@ -108,14 +132,14 @@ export async function getAccessToken(key: ServiceAccountKey): Promise<string> {
 	const signature = base64url(signer.sign(key.private_key))
 	const assertion = `${header}.${claims}.${signature}`
 
-	const response = await fetch(TOKEN_ENDPOINT, {
+	const response = await fetchWithTimeout(TOKEN_ENDPOINT, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 		body: new URLSearchParams({
 			grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
 			assertion,
 		}),
-	})
+	}, TOKEN_TIMEOUT_MS)
 
 	if (!response.ok) {
 		// Deliberately does not include the response body, which can echo parts of the assertion.
@@ -136,4 +160,5 @@ export async function getAccessToken(key: ServiceAccountKey): Promise<string> {
 /** Clear the token cache. Test seam. */
 export function resetTokenCache(): void {
 	tokenCache.clear()
+	pendingTokens.clear()
 }
