@@ -13,6 +13,8 @@
  */
 
 import {
+	COMPARED_REPORTS as SHARED_COMPARED_REPORTS,
+	CONTRACT_VERSION,
 	isReportName,
 	type ReportName,
 	type DateRange,
@@ -90,6 +92,30 @@ export interface HandlerOptions {
 	sanityProjectId?: string
 	/** Cache lifetime for report responses. */
 	cacheTtlMs?: number
+	/**
+	 * Override the environment variable NAMES this handler reads, e.g. to share one deployment
+	 * between two Studios. Values still come from the environment; only the names change.
+	 */
+	env?: Partial<Record<keyof typeof ENV_VARS, string>>
+}
+
+/** Reports that cannot answer anything without GA4. */
+const GA4_REPORTS: ReportName[] = ['acquisition', 'journey', 'typeface-interest']
+
+/**
+ * The roles a handler enforces.
+ *
+ * Fail closed. With no `roles` in the config, any signed-in Studio user — a contributor, a guest
+ * editor — could read order-derived figures by calling the route with their own session. When the
+ * handler can read orders and the site has said nothing, only administrators get in, and the
+ * server says so loudly at start-up. `roles: []` is the explicit way to allow every signed-in user.
+ *
+ * @param config - the site config
+ * @param readsOrders - whether a Sanity client was supplied, so order figures are reachable
+ */
+export function effectiveRoles(config: SiteAnalyticsConfig, readsOrders: boolean): readonly string[] {
+	if (config.roles) return config.roles
+	return readsOrders ? ['administrator'] : []
 }
 
 /**
@@ -99,7 +125,7 @@ export interface HandlerOptions {
  * interest are the two most expensive reports and neither draws a delta; running them twice bought
  * nothing and doubled the concurrent-request load on a property capped at ten.
  */
-export const COMPARED_REPORTS: ReportName[] = ['acquisition', 'measurement-health']
+export const COMPARED_REPORTS: readonly ReportName[] = SHARED_COMPARED_REPORTS
 
 /** Valid range keys, as an allow-list for the query parameter. */
 const RANGE_KEYS: RangeKey[] = ['week', 'month', 'quarter', 'year', 'custom']
@@ -122,17 +148,31 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 
 	const config = options.config
 	const ttl = options.cacheTtlMs ?? DEFAULT_TTL_MS
+	const env = { ...ENV_VARS, ...options.env }
+	const roles = effectiveRoles(config, Boolean(options.sanityClient))
+	if (!config.roles) {
+		console.warn(
+			roles.length > 0
+				? `Visitor insights: no roles configured for "${config.siteId}" — defaulting to [${roles.join(', ')}]. Set config.roles to choose explicitly.`
+				: `Visitor insights: no roles configured for "${config.siteId}" — any signed-in Studio user can read these reports.`,
+		)
+	}
 
 	return async function handler(req: HandlerRequest, res: HandlerResponse): Promise<void> {
+		// Per-person figures: never in a shared cache, whatever the outcome below.
+		res.setHeader('Cache-Control', 'private, no-store')
 		if (applyCors(req, res, config.allowedStudioOrigins ?? [])) return
 
 		// After CORS so the Studio's fetch can actually read this response rather than failing the
 		// preflight, and before auth so a switched-off site does no Sanity or GA4 work at all.
-		// 503 rather than 404: the route exists and is expected to come back.
-		if (!isEnabled(process.env[ENV_VARS.enabled])) {
+		// 503 rather than 404: the route exists and is expected to come back. The variable's name
+		// goes to the server log, not to whoever asked — the caller is not yet authenticated.
+		if (!isEnabled(process.env[env.enabled])) {
+			console.warn(`Visitor insights: switched off — set ${env.enabled} to enable.`)
 			res.status(503).json({
-				error: `Visitor insights is switched off for this site. Set ${ENV_VARS.enabled} to a truthy value to enable it.`,
+				error: 'Analytics is switched off for this site.',
 				disabled: true,
+				retryable: false,
 			})
 			return
 		}
@@ -143,7 +183,7 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 		}
 
 		const sanityProjectId = options.sanityProjectId ?? process.env.SANITY_STUDIO_PROJECT_ID ?? ''
-		const user = await requireStudioUser(req, res, sanityProjectId, options.config.roles)
+		const user = await requireStudioUser(req, res, sanityProjectId, roles)
 		if (!user) return
 
 		// Strict allow-list. The report name selects from a fixed set and is never used to build
@@ -186,23 +226,25 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 
 		const sources: Partial<Record<SourceName, SourceStatus>> = {}
 
-		const serviceAccount = parseServiceAccountKey(process.env[ENV_VARS.googleServiceAccount])
+		const serviceAccount = parseServiceAccountKey(process.env[env.googleServiceAccount])
 		let ga4: Ga4Client | null = null
 		if (!config.ga4) {
 			sources.ga4 = { status: 'unconfigured' }
 		} else if (!serviceAccount) {
-			sources.ga4 = { status: 'error', message: 'Service account missing or unparseable' }
+			console.warn(`Visitor insights: ${env.googleServiceAccount} is missing or unparseable.`)
+			sources.ga4 = { status: 'error', message: 'Google Analytics is not connected yet (developer setup).' }
 		} else {
 			ga4 = createGa4Client(config.ga4.propertyId, serviceAccount, { hostnames: config.ga4.hostnames, serverSentEvents: config.ga4.serverSentEvents })
 			sources.ga4 = { status: 'ok' }
 		}
 
-		const vercelToken = process.env[ENV_VARS.vercelToken]
+		const vercelToken = process.env[env.vercelToken]
 		let vercel: VercelClient | null = null
 		if (!config.vercel) {
 			sources.vercel = { status: 'unconfigured' }
 		} else if (!vercelToken) {
-			sources.vercel = { status: 'error', message: 'Vercel token missing' }
+			console.warn(`Visitor insights: ${env.vercelToken} is missing.`)
+			sources.vercel = { status: 'error', message: 'Vercel page counts are not connected yet (developer setup).' }
 		} else {
 			vercel = createVercelClient(config.vercel.projectId, vercelToken, config.vercel.teamId)
 			sources.vercel = { status: 'ok' }
@@ -211,20 +253,21 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 		const sanity = options.sanityClient ?? null
 		sources.sanity = sanity ? { status: 'ok' } : { status: 'unconfigured' }
 
-		const mailchimpKey = process.env[ENV_VARS.mailchimpKey]
-		const mailchimpList = process.env[ENV_VARS.mailchimpList]
+		const mailchimpKey = process.env[env.mailchimpKey]
+		const mailchimpList = process.env[env.mailchimpList]
 		let mailchimp: MailchimpClient | null = null
 		if (!config.mailchimp) {
 			sources.mailchimp = { status: 'unconfigured' }
 		} else if (!mailchimpKey || !mailchimpList) {
-			sources.mailchimp = { status: 'error', message: 'Mailchimp key or list id missing' }
+			console.warn(`Visitor insights: ${env.mailchimpKey} or ${env.mailchimpList} is missing.`)
+			sources.mailchimp = { status: 'error', message: 'Mailchimp is not connected yet (developer setup).' }
 		} else {
 			mailchimp = createMailchimpClient(mailchimpKey, mailchimpList)
 			// A key with no datacenter suffix is an OAuth token or a typo. Caught here, it names
 			// itself; left alone it fails per-request as an unresolvable hostname.
 			sources.mailchimp = mailchimp
 				? { status: 'ok' }
-				: { status: 'error', message: 'Mailchimp key carries no datacenter suffix' }
+				: { status: 'error', message: 'Mailchimp is not connected correctly (developer setup).' }
 		}
 
 		// The reader's chosen baseline. Same cost either way — one comparison window — so the only
@@ -233,12 +276,28 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 		const basis: ComparisonBasis = basisParam === 'same-period-last-year'
 			? 'same-period-last-year'
 			: 'previous-period'
+		const wantsComparison = COMPARED_REPORTS.includes(reportName)
+
+		// A report that needs GA4 on a site without it is a setup state, not a failure: answered
+		// with a plain sentence and no retry, rather than a 502 and a "Try again" that can never work.
+		if (!ga4 && GA4_REPORTS.includes(reportName)) {
+			res.status(409).json({
+				error: sources.ga4?.status === 'unconfigured'
+					? 'Google Analytics is not set up for this site, so this tab has nothing to show. The Overview tab still shows your orders.'
+					: 'Google Analytics is not connected yet, so this tab has nothing to show. A developer needs to finish the setup; the Overview tab still shows your orders.',
+				unavailableSource: 'ga4',
+				retryable: false,
+			})
+			return
+		}
 
 		try {
 			// The basis is part of the key. Two bases produce different comparison windows for the
 			// same report and range, so without it the second reader to ask is served the first
 			// reader's baseline — deltas against last month, labelled as against last year.
-			const key = cacheKey(['vi', config.siteId, reportName, range.key, range.start, range.end, basis])
+			// Only reports that draw a delta vary by basis; keying the others on it stored two copies
+			// of one answer.
+			const key = cacheKey(['vi', config.siteId, reportName, range.key, range.start, range.end, wantsComparison ? basis : ''])
 
 			const envelope = await withCache<ReportEnvelope<unknown>>(key, ttl, async () => {
 				const notices: string[] = []
@@ -259,7 +318,6 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 				// panel, so journey — the most expensive report in the package, three GA4 calls —
 				// cost six and discarded half, against a property whose concurrency ceiling is ten.
 				const priorRange = previousRange(range, basis)
-				const wantsComparison = COMPARED_REPORTS.includes(reportName)
 				const [data, priorResult] = await Promise.all([
 					runReport(reportName, { config, range, ga4, vercel, sanity, mailchimp, notices }),
 					!wantsComparison
@@ -274,6 +332,7 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 				])
 
 				return {
+					contractVersion: CONTRACT_VERSION,
 					report: reportName,
 					range,
 					sources,
@@ -330,7 +389,11 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 		} catch (e) {
 			// Upstream messages can echo request detail, so only a generic message crosses the wire.
 			console.error(`Visitor insights: report "${reportName}" failed:`, (e as Error).message)
-			res.status(502).json({ error: 'Report failed', report: reportName })
+			res.status(502).json({
+				error: 'This report could not be loaded just now. Try again in a minute; if it keeps failing, a developer can check the server log.',
+				report: reportName,
+				retryable: true,
+			})
 		}
 	}
 }

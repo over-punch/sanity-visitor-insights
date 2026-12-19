@@ -150,6 +150,21 @@ export async function verifyStudioRequest(req: HandlerRequest, sanityProjectId: 
 }
 
 /**
+ * The allow-list in force for this deployment.
+ *
+ * Plain-http origins — a local Studio on `http://localhost:3333` — are for development. In a
+ * production deployment (Vercel's `VERCEL_ENV=production`) they are dropped, so a developer's
+ * convenience entry cannot become a way for any page served from localhost to call production.
+ *
+ * @param allowedOrigins - the configured origins
+ * @param environment - the deployment environment, read from `VERCEL_ENV` by default
+ */
+export function corsOrigins(allowedOrigins: readonly string[], environment: string | undefined = process.env.VERCEL_ENV): readonly string[] {
+	if (environment !== 'production') return allowedOrigins
+	return allowedOrigins.filter((origin) => origin.startsWith('https://'))
+}
+
+/**
  * Apply CORS headers for a Studio-originated request and answer the preflight.
  *
  * Echoes one allow-listed origin rather than sending `*`. A wildcard is acceptable for public HTML
@@ -163,7 +178,7 @@ export async function verifyStudioRequest(req: HandlerRequest, sanityProjectId: 
 export function applyCors(req: HandlerRequest, res: HandlerResponse, allowedOrigins: readonly string[]): boolean {
 	const origin = header(req, 'origin')
 
-	if (origin && allowedOrigins.includes(origin)) {
+	if (origin && corsOrigins(allowedOrigins).includes(origin)) {
 		res.setHeader('Access-Control-Allow-Origin', origin)
 		// The response varies by origin, so caches must not serve one origin's response to another.
 		res.setHeader('Vary', 'Origin')

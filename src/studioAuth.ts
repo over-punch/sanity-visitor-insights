@@ -7,6 +7,7 @@
 export {
 	applyCors,
 	clearVerifiedSessions,
+	corsOrigins,
 	hasRequiredRole,
 	isRobotUser,
 	requireStudioUser,

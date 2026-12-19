@@ -137,6 +137,20 @@ export const REPORT_NAMES = [
 
 export type ReportName = (typeof REPORT_NAMES)[number]
 
+/**
+ * Reports that render a period-over-period delta, and therefore pay for a second window.
+ * Shared so the Studio can leave the comparison basis out of requests that ignore it.
+ */
+export const COMPARED_REPORTS: readonly ReportName[] = ['acquisition', 'measurement-health']
+
+/**
+ * Version of the wire contract between the handler and the Studio.
+ *
+ * The site's API route and the Studio's plugin upgrade on separate rails, so either can be ahead.
+ * Bumped when an envelope field changes meaning; the Studio says so when it meets a newer one.
+ */
+export const CONTRACT_VERSION = 2
+
 /** Narrow an untrusted string to a known report name. */
 export function isReportName(value: unknown): value is ReportName {
 	return typeof value === 'string' && (REPORT_NAMES as readonly string[]).includes(value)
@@ -159,6 +173,8 @@ export type SourceName = 'ga4' | 'vercel' | 'sanity' | 'mailchimp'
  * reported zero" from "this source never answered", which a bare payload cannot express.
  */
 export interface ReportEnvelope<T> {
+	/** Wire contract version; absent on handlers older than 0.81.0. */
+	contractVersion?: number
 	report: ReportName
 	range: DateRange
 	/** Per-source outcome. A report may succeed overall while one source is unconfigured. */
@@ -191,6 +207,13 @@ export interface ReportEnvelope<T> {
 
 /** Error shape returned by the handler. Never leaks upstream error text to the browser. */
 export interface ReportError {
+	/** A sentence written for staff. */
 	error: string
 	report?: string
+	/** True when the site has switched the route off. */
+	disabled?: boolean
+	/** The source whose absence makes this report unanswerable, e.g. `ga4`. */
+	unavailableSource?: SourceName
+	/** Whether trying again could produce a different answer. */
+	retryable?: boolean
 }

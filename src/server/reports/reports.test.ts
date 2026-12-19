@@ -1084,9 +1084,11 @@ describe('the handler master switch', () => {
 			await handler(req, res)
 			expect(sent.status).toBe(503)
 			expect(sent.body).toMatchObject({ disabled: true })
-			// The message must name the variable: the Studio is where an operator will read this,
-			// and "switched off" without saying which switch is not actionable.
-			expect((sent.body as { error: string }).error).toContain(ENV_VARS.enabled)
+			// The caller is not authenticated yet, so the variable's name goes to the server log only;
+			// the response says what staff need and nothing about how the server is configured.
+			expect((sent.body as { error: string }).error).not.toContain(ENV_VARS.enabled)
+			expect(sent.body).toMatchObject({ retryable: false })
+			expect(sent.headers['Cache-Control']).toBe('private, no-store')
 		} finally {
 			if (previous !== undefined) process.env[ENV_VARS.enabled] = previous
 		}
