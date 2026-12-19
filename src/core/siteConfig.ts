@@ -250,9 +250,9 @@ export interface SiteAnalyticsConfig {
 	 * Studio roles allowed to read these reports, enforced server-side.
 	 *
 	 * Must match the `roles` given to the plugin, which only controls whether the tab is shown.
-	 * Omit to allow any authenticated Studio user of this project. These panels expose order-derived
-	 * conversion figures, so gating to administrators is usually right — and unlike the plugin
-	 * option, setting it here actually prevents a direct call to the API route.
+	 * Omitted, the route admits administrators only when it reads orders (and warns at startup),
+	 * and any authenticated human Studio user when it does not. Robot tokens are always refused.
+	 * Unlike the plugin option, setting it here actually prevents a direct call to the API route.
 	 */
 	roles?: readonly string[]
 	/** Origins allowed to call this site's handler cross-origin, e.g. a separately deployed Studio. */

@@ -1,26 +1,27 @@
 # @overpunch/sanity-visitor-insights
 
-Visitor-**behaviour** analytics inside Sanity Studio, for Darden, TDF and MCKL.
+**Analytics** inside Sanity Studio, for Darden, TDF and MCKL. The Studio tool is titled
+"Analytics"; its URL segment stays `visitor-insights` so existing links keep working.
 
 This is not a sales tool and does not duplicate the sales portal. It reports what visitors do —
-where they come from, how far they get, which typefaces they engage with — and reconciles GA4
-against Vercel so you can see how much of that behaviour you are actually measuring. Orders appear
-only as a conversion anchor and a count; no revenue, and no customer data.
+where they come from, how far they get, which typefaces they engage with — and reconciles Google
+Analytics (GA4) against Vercel so you can see how much of that behaviour you are actually
+measuring. Orders are read for counts, revenue (net of tax and refunds where configured) and the
+licence tiers bought; no customer field is ever projected.
 
 ---
 
 ## What it reports
 
-| Panel | Question it answers |
+| Tab | Question it answers |
 |---|---|
-| **Measurement health** | How much of reality does each source actually see? |
+| **Overview** | How is the business doing, and can I trust these figures? (Includes the folded "Can I trust these figures" section: source coverage and the configuration checks.) |
 | **Acquisition** | Where do visitors come from, and how many are design-industry referrals? |
-| **Journey** | How far do visitors get, where do they stop, and is it different on mobile? |
-| **Typeface interest** | Which families get viewed, tested and bought? |
-| **Diagnostics** | What to fix before trusting any of the above? |
+| **Journey** | How far do visitors get, and where do they stop? |
+| **Typeface interest** | Which families get viewed, tested and bought, and at which licence tier? |
 
-Each panel offers a week, quarter or year range, a custom window, and a choice of what the changes
-are measured against — the preceding window, or the same window a year earlier. Type sales are
+Each tab offers a week, month (the default), quarter or year range, a custom window, and a choice of
+what the changes are measured against — the preceding window, or the same window a year earlier. Type sales are
 seasonal, so a quiet August against a quiet July often says less than August against last August.
 Both cost the same: one comparison window either way.
 
@@ -73,22 +74,25 @@ totals and the response is flagged approximate.
 verifies it against Sanity. A shared secret would be extractable from the public Studio bundle,
 moving the bar from "know the URL" to "open devtools", and would give no identity to audit.
 
-**No charting library.** These panels compare and rank a handful of values, which labelled bars and
-tables do as well as a chart — without a large Studio-bundle dependency or theme-token bridging for
-light and dark. Tables are the accessible representation *and* the visual one, so they cannot drift
-apart.
+**Small charts, drawn by hand.** Bars and tables are plain markup; the one cross-source timeline uses
+d3's scale and path helpers (bundled into this package, no d3 for consumers to install) and no
+charting library. Every chart has a data table beside it, so the accessible representation and the
+visual one cannot drift apart.
 
-**No customer data leaves Sanity.** Order queries project `{_createdAt, orderStatus}` and, for the
-interest panel, dereference only a typeface title. Joining behavioural data to order PII would turn
-aggregate statistics into personal-data processing.
+**No customer data leaves Sanity.** Order queries project only the date, status, total, tax,
+refund, currency, licence tiers and a dereferenced typeface title — never a name, email, address or
+company. The config validator refuses field names that look like customer data. Do not join GA4
+purchases to orders by order number unless you have decided to (`ga4.joinPurchasesToOrders`); the
+diagnostics recommend an opaque `transaction_id` otherwise. Landing-page paths keep only `utm_*`
+parameters, so reset tokens and cart ids in query strings never reach the Studio or the CSV export.
 
 ---
 
-## Diagnostics — run this first
+## Configuration checks
 
 The panels are only as trustworthy as the property behind them, and the ways a GA4 property
-quietly produces wrong numbers are not visible from the numbers themselves. The Diagnostics panel
-measures them:
+quietly produces wrong numbers are not visible from the numbers themselves. The configuration
+checks (Overview → "Can I trust these figures") measure them:
 
 - **GA4 reachable** — distinguishes a bad service-account key from missing Viewer access.
 - **Timezone matches config** — a mismatch shifts day and week boundaries, so GA4, Vercel and
@@ -97,13 +101,13 @@ measures them:
   to read the Admin screen. This is the check most likely to explain an empty year range.
 - **Configured events fire** — catches a cutover map claiming an event is live when GA4 has never
   seen it, which otherwise produces figures that look real but are not.
-- **Purchases carry `transaction_id`** — without it a GA4 purchase cannot be reconciled against a
-  Sanity order at all.
+- **Purchases carry `transaction_id`** — recommends an opaque id by default; it only asks for the
+  order number when the site has opted in with `ga4.joinPurchasesToOrders`.
 - **GA4 purchases match orders** — a large divergence usually means `purchase` fires on a page some
   buyers never reach, fires twice, or is being blocked.
 
-It is also the one panel that still says something useful with nothing configured, so it is worth
-opening the moment credentials land. Available in the Studio, or headless:
+They still say something useful with nothing configured, so they are worth opening the moment
+credentials land. Available in the Studio, or headless:
 
 ```ts
 import { runDiagnostics } from '@overpunch/sanity-visitor-insights/server'
@@ -120,10 +124,12 @@ Test doubles ship from a separate subpath, so a consuming site can exercise thes
 it has anything to point at:
 
 ```ts
-import { createFakeGa4Client, makeGa4Total } from '@overpunch/sanity-visitor-insights/testing'
+import { runDiagnostics } from '@overpunch/sanity-visitor-insights/server'
+import { createFakeGa4Client, createFakeSanityClient, makeGa4Total, makeOrders } from '@overpunch/sanity-visitor-insights/testing'
 
-const ga4 = createFakeGa4Client({ batch: () => [makeGa4Total(800), makeGa4Total(300), makeGa4Total(0)] })
-const data = await measurementHealth({ config, range, ga4, vercel: null, sanity: null })
+const ga4 = createFakeGa4Client({ single: () => makeGa4Total(800), batch: (requests) => requests.map(() => makeGa4Total(0)) })
+const sanity = createFakeSanityClient(() => makeOrders(['2026-08-21']))
+const report = await runDiagnostics({ config, ga4, vercel: null, sanity })
 ```
 
 The fakes record what they were asked, so a test can assert on the GROQ that ran — which is how
@@ -146,7 +152,7 @@ import { visitorInsights } from '@overpunch/sanity-visitor-insights'
 export default defineConfig({
   plugins: [
     visitorInsights({
-      apiBaseUrl: 'https://dardenstudio.com',
+      apiBaseUrl: 'https://www.dardenstudio.com',
       siteLabel: 'Darden Studio',
       roles: ['administrator'],
     }),
@@ -154,11 +160,21 @@ export default defineConfig({
 })
 ```
 
-Pass `apiBaseUrl: ''` when the Studio is served from the same origin as the site (Darden and TDF).
-MCKL's Studio deploys separately to `mckl.sanity.studio`, so it needs the full site URL.
+All three Studios are deployed on `*.sanity.studio`, a different origin from the site, so
+`apiBaseUrl` is always the site's full URL. Use the **exact host that answers** — `www.` included
+where the apex redirects — because a redirect breaks the cross-origin preflight and the tool shows
+nothing. It must be `https` (localhost is allowed in development); the tool refuses to send the
+Studio session anywhere else.
 
-Omit `roles` to show the tool to every Studio user. These panels read order-derived conversion
-figures, so gating to administrators is usually right.
+| Option | Default | What |
+|---|---|---|
+| `apiBaseUrl` | — | The site's URL, as above. |
+| `siteLabel` | — | The site's name, for accessible naming. |
+| `title` | `Analytics` | Nav entry and heading. |
+| `name` | `visitor-insights` | The tool's URL segment. |
+| `apiPath` | `/api/visitor-insights` | Where the site mounts the route. |
+| `locale` | `en-GB` | Locale for every number, money value and date. |
+| `roles` | everyone | Hides the nav entry from other roles. The route decides access (below). |
 
 ### 2. Site API route
 
@@ -184,13 +200,23 @@ export default createVisitorInsightsHandler({
       consent_granted: null,
       tester_engaged: null,
     },
-    // Only needed where the Studio is on a different origin.
     // Enforced server-side, unlike the plugin option of the same name. Set both, to the same list.
+    // Omitted, a route that reads orders admits administrators only and warns at startup.
     roles: ['administrator'],
-    allowedStudioOrigins: ['https://mckl.sanity.studio'],
+    // The Studio's origin. Non-https origins are dropped in production.
+    allowedStudioOrigins: ['https://darden.sanity.studio'],
   },
 })
 ```
+
+The Studio calls `{apiBaseUrl}{apiPath}/{report}`, so the file above must sit at the path matching
+`apiPath`. Robot (API) tokens are refused; only a signed-in Studio user can read the reports.
+Responses carry `Cache-Control: private, no-store`.
+
+#### Other routes that need a Studio session
+
+`applyCors` and `requireStudioUser` are exported from `@overpunch/sanity-visitor-insights/studio-auth`
+for routes that are not analytics (deploy-unblock, specimens). `/server` still re-exports them.
 
 `propertyId` is the **numeric** GA4 property id from GA4 Admin, not the `G-XXXXXXX` measurement id.
 The config is validated at construction and will throw on deploy rather than silently returning
@@ -203,10 +229,13 @@ empty charts — pasting a measurement id here is caught by name.
 | `VISITOR_INSIGHTS_ENABLED` | Site (server) | **Required.** Any truthy value switches the route on |
 | `VISITOR_INSIGHTS_GA4_SERVICE_ACCOUNT` | Site (server) | Service-account JSON, raw or base64 |
 | `VISITOR_INSIGHTS_VERCEL_TOKEN` | Site (server) | Vercel API token with project read access |
-| `SANITY_STUDIO_PROJECT_ID` | Site (server) | Already set; used to verify Studio tokens |
+| `MAILCHIMP_API_KEY` | Site (server) | Only with `mailchimp: { enabled: true }`; the site's existing key |
+| `MAILCHIMP_MAILING_LIST_ID` | Site (server) | The audience to report on |
+| `SANITY_STUDIO_PROJECT_ID` | Site (server) | Used to verify Studio sessions; or pass `sanityProjectId` |
 
 The service account needs **Viewer** on each GA4 property. Nothing here is `NEXT_PUBLIC_`; none of
-it reaches the browser.
+it reaches the browser. Different names can be given per variable with the handler's `env` option,
+e.g. `env: { vercelToken: 'MY_VERCEL_TOKEN' }`.
 
 #### Scoping to your own hostnames
 
@@ -238,12 +267,33 @@ customer field; the PII projection allow-list is unchanged.
 orders: {
   documentType: 'order',
   typefacesField: 'typefaces',
-  statusField: 'orderStatus',
+  statusField: 'orderStatus.status',   // a path is fine; read the status vocabulary first
   countedStatuses: ['complete', 'paid'],
   totalField: 'total',
+  taxField: 'tax',                     // optional: subtracted from the total
+  refundedField: 'amountRefunded',     // optional: subtracted, so partial refunds count
   currency: 'USD',
+  currencyField: 'currency',           // optional: orders in another currency are left out and counted
 }
 ```
+
+If every order reads "(no status)", `statusField` is pointing at the wrong field and the tool says
+so. Other order options:
+
+| Option | Default | What |
+|---|---|---|
+| `typefaceRefPath` | `typeface` | The reference inside each order line. Set `null` when the lines are themselves references. |
+| `totalInMinorUnits` | `false` | Set when totals are stored in cents. Getting this wrong makes revenue 100× off, so check one order by hand. |
+| `excludeFilter` | none | A GROQ condition for orders to leave out entirely (e.g. staff test orders). |
+| `licenceFields` | none | Tier objects on each line, e.g. `{ licenseDesktop: 'Desktop' }`, for the licence ladder. |
+| `licenceTierShape` | Darden's | Sub-field names inside each tier object, if not `{ value, label, yearsValue, yearsLabel }`. |
+
+#### Purchases sent from the server
+
+`ga4.serverSentEvents` (default `['purchase']`) names events sent by Measurement Protocol, which
+GA4 records with hostname "(not set)"; they are kept despite `ga4.hostnames`. Until a site's
+server-sent purchase carries the browser's client id, GA4 cannot join it to the visit and the
+Journey funnel's last step reads low; set `ga4.purchaseJoinsSession: true` once it does.
 
 #### Conversions that are not a sale
 
@@ -290,9 +340,12 @@ answering on a site where nobody chose to switch it on.
 
 ```bash
 npm install
-npm test          # pure logic plus the client/server boundary guard
+npx tsc --noEmit
+npm test          # pure logic, rendered panels, and the client/server boundary guard
 npm run build
 ```
+
+CI runs all three, plus a check that the tarball ships only `dist`, on every push.
 
 The boundary test walks the real import graph from each entry point and fails if anything reachable
 from the Studio entry touches `src/server/`, `node:crypto` or `process.env`. That check exists
@@ -305,12 +358,16 @@ is invisible to type checking and to review.
 
 ```
 src/
-  types.ts          MetricValue, ranges, report envelope
+  types.ts          MetricValue, ranges, report envelope (with contractVersion)
   reportData.ts     Result shapes shared by server and panels, importing neither
-  core/             Pure logic: cutovers, range resolution, config validation
-  server/           Node only — GA4, Vercel, Sanity, auth, cache, handler factory
+  core/             Pure logic: cutovers, ranges, config validation, derived metrics
+  server/           Node only — GA4, Vercel, Sanity, cache, handler factory
+  server/studioAuth Studio-session verification and CORS, also at /studio-auth
   studio/           Browser only — the tool, panels and figure renderers
 ```
+
+The envelope carries `contractVersion`. A Studio that receives a newer contract than it knows says
+so, because the Studio and the site route deploy separately.
 
 `core/` and `reportData.ts` are shared. Nothing in `studio/` may import from `server/`, which is
 what the split export subpaths and the boundary test enforce together.
