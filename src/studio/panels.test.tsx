@@ -237,7 +237,7 @@ describe('JourneyPanel', () => {
 
 	it('names the fallback as independent totals and keeps the caution', () => {
 		const html = render(<JourneyPanel data={data} />)
-		expect(html).toContain('Not a tracked path')
+		expect(html).toContain('Each step counted separately')
 		expect(html).toContain('Each step is counted on its own')
 		// Cautionary tone, because independent totals invite a drop-off reading they cannot support.
 		expect(html).toContain('caution')
@@ -263,7 +263,7 @@ describe('JourneyPanel', () => {
 		}
 
 		const html = render(<JourneyPanel data={tracked} />)
-		expect(html).toContain('Tracked path')
+		expect(html).toContain('Followed visitor by visitor')
 		// A real sequence is not a caveat, so it must not be dressed as one.
 		expect(html).not.toContain('caution')
 		expect(html).toContain('did not continue')
@@ -1402,7 +1402,7 @@ describe('the verdict can name the failure it exists for', () => {
 		// orders and email estimates are almost always under their minimum denominator on a Week.
 		// So that outage read, on a Monday: "Revenue flat · Traffic flat · nothing broken".
 		const html = render(<OverviewPanel data={{ ...base, shortfallRatio: 0.86 } as never} />)
-		expect(html).toContain('treat its figures as broken')
+		expect(html).toContain('its visitor figures are far too low')
 		expect(html).not.toContain('nothing broken')
 	})
 
@@ -1924,7 +1924,7 @@ describe('every tab renders its own panel', () => {
 	for (const [tabId, report, marker] of [
 		['overview', 'measurement-health', 'Revenue'],
 		['acquisition', 'acquisition', 'Sessions'],
-		['journey', 'journey', 'Not a tracked path'],
+		['journey', 'journey', 'Each step counted separately'],
 		['typeface-interest', 'typeface-interest', 'Sort by any column'],
 		// No data-health row: that tab is gone. Its content is a folded band on Overview, which
 		// reads the same report and already resolved to the same cache key — so the split was never
@@ -1966,7 +1966,7 @@ describe('every tab renders its own panel', () => {
 		// nesting bug got wrong.
 		const journey = render(<ReadyReport envelope={withComparison as never} tabId="journey" {...props} />)
 		expect(journey).not.toContain('Changes are against')
-		expect(journey).toContain('Not a tracked path')
+		expect(journey).toContain('Each step counted separately')
 	})
 
 	it('names which baseline is in force rather than leaving it to the dates', () => {
@@ -4646,13 +4646,13 @@ describe('the verdict leads with the business, not the instrument', () => {
 
 	it('puts the money before the measurement fault', () => {
 		const html = render(<OverviewPanel data={base as never} previous={before as never} />)
-		expect(html.indexOf('US$910')).toBeLessThan(html.indexOf('treat its figures as broken'))
+		expect(html.indexOf('US$910')).toBeLessThan(html.indexOf('its visitor figures are far too low'))
 	})
 
 	it('keeps the fault on the card, in smaller type', () => {
 		// Demoted, not deleted — it is a real qualifier on the traffic figure beside it.
 		const html = render(<OverviewPanel data={base as never} previous={before as never} />)
-		expect(html).toContain('treat its figures as broken')
+		expect(html).toContain('its visitor figures are far too low')
 	})
 
 	it('still says something when the coverage reading is all there is', () => {
@@ -4663,7 +4663,7 @@ describe('the verdict leads with the business, not the instrument', () => {
 			crossSource: [], timelineEvents: [], campaigns: [], currency: 'USD',
 		}
 		const html = render(<OverviewPanel data={bare as never} />)
-		expect(html).toContain('treat its figures as broken')
+		expect(html).toContain('its visitor figures are far too low')
 		expect(html).not.toContain('No figures arrived for this window')
 	})
 })
@@ -5378,5 +5378,17 @@ describe('landing-page links', () => {
 		expect(landingHref('https://www.site.test', '/\\evil.test')).toBeNull()
 		expect(landingHref('https://www.site.test', 'javascript:alert(1)')).toBeNull()
 		expect(landingHref(null, '/fonts/a')).toBeNull()
+	})
+})
+
+describe('the glossary', () => {
+	it('defines the words each tab uses, and every tab has some', async () => {
+		const { GLOSSARY_BY_TAB, Glossary } = await import('./Glossary')
+		const { PANELS } = await import('./VisitorInsightsTool')
+		for (const panel of PANELS) expect(GLOSSARY_BY_TAB[panel.id]?.length, panel.id).toBeGreaterThan(0)
+		const html = renderToStaticMarkup(<ThemeProvider theme={theme}><Glossary tabId="acquisition" /></ThemeProvider>)
+		expect(html).toContain('What these words mean')
+		expect(html).toContain('Engaged')
+		expect(html).toContain('Channel')
 	})
 })

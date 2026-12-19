@@ -18,6 +18,7 @@ import { COMPARISON, COMPARISON_STYLE, COMPARISON_TEXT, withAlpha } from './pale
 import { Badge } from '@overpunch/sanity-ui-compat'
 import { AcquisitionPanel, DataHealthPanel, JourneyPanel, OverviewPanel, TypefaceInterestPanel } from './panels'
 import { FirstVisitGuide, isFirstVisit, rememberVisit } from './FirstVisitGuide'
+import { Glossary } from './Glossary'
 
 /**
  * Control rows — range buttons, panel tabs, source status.
@@ -530,9 +531,9 @@ function CoverageRibbon({ ratio }: { ratio: number | null }): React.ReactElement
 	if (ratio === null) {
 		return (
 			<Text size={0} muted>
-				Figures marked (GA4) on this tab come from Google Analytics. How much of your traffic it is
-				seeing has not been checked for this window; the Overview tab checks it when the site
-				has both Google Analytics and Vercel page counts.
+				Visitor figures on this tab come from Google Analytics, which misses visitors who refuse
+				cookies. How much it misses has not been checked for this window; the Overview tab checks
+				it when the site has both Google Analytics and Vercel page counts.
 			</Text>
 		)
 	}
@@ -687,6 +688,8 @@ export function ReadyReport({
 					    source that is configured but lossy, an event with no cutover date — so at the
 					    top they were amber wallpaper above every figure in the tool. */}
 					<NoticeList notices={envelope.notices} />
+
+					<Glossary tabId={tabId} />
 
 					<Text size={0} muted>
 						Figures cover {envelope.range.start} to {envelope.range.end}, in {envelope.range.timezone}

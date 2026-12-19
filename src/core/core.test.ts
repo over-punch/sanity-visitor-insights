@@ -98,8 +98,10 @@ describe('coverageNotices', () => {
 		})
 
 		expect(notices).toHaveLength(2)
-		expect(notices.some((n) => n.includes('begin_checkout') && n.includes('2026-09-01'))).toBe(true)
-		expect(notices.some((n) => n.includes('tester_engaged'))).toBe(true)
+		// Plain names, not GA4 event codes: these are read by foundry staff.
+		expect(notices.some((n) => n.includes('Checkout starts') && n.includes('2026-09-01'))).toBe(true)
+		expect(notices.some((n) => n.includes('Type tester use'))).toBe(true)
+		expect(notices.join(' ')).not.toMatch(/begin_checkout|tester_engaged|instrumented/)
 	})
 })
 

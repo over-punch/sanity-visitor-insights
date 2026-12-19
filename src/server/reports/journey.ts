@@ -52,13 +52,13 @@ export const JOURNEY_STEPS = [
 
 /** How the funnel figures were obtained, so the UI can describe them accurately. */
 const SEQUENCE_NOTE =
-	'A tracked funnel. Each step counts users who reached it having completed the earlier steps, ' +
-	'so this is an observed sequence rather than a set of independent totals.'
+	'Each step counts visitors who reached it after completing the steps before it, so the gap between ' +
+	'two steps is the number of people who stopped there — the drop-off.'
 
 const APPROXIMATION_NOTE =
-	'Each step is counted on its own. Google Analytics cannot follow one visitor through a sequence, ' +
-	'so somebody counted at one step is not necessarily the same person counted at the next — which ' +
-	'means the difference between two steps is not a number of people who left.'
+	'Google Analytics could not follow visitors step by step for this range, so each step is counted on ' +
+	'its own. The gap between two steps is therefore not the number of people who stopped there; use it ' +
+	'only to see which steps are busy and which are quiet.'
 
 /**
  * Run the journey report.

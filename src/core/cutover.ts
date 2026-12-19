@@ -208,6 +208,43 @@ export function describeOutage(outage: EventOutage | undefined): string {
 }
 
 /**
+ * Plain names for the GA4 events the reports read, as staff would say them.
+ *
+ * Notices used to print raw event codes — `add_to_cart was instrumented on …` — to foundry staff
+ * who have never seen GA4's event list. Codes stay in the developer-facing diagnostics.
+ */
+export const EVENT_LABELS: Readonly<Record<string, string>> = {
+	page_view: 'Page views',
+	view_item: 'Typeface page views',
+	view_item_list: 'Typeface list views',
+	select_item: 'Typeface picks from a list',
+	tester_engaged: 'Type tester use',
+	add_to_cart: 'Add-to-cart',
+	view_cart: 'Cart views',
+	begin_checkout: 'Checkout starts',
+	add_payment_info: 'Payment details entered',
+	purchase: 'Purchases',
+	refund: 'Refunds',
+	select_promotion: 'Promotion clicks',
+	consent_granted: 'Cookie consent',
+	subscribe: 'Mailing-list sign-ups',
+	enquiry_submit: 'Enquiries',
+}
+
+/**
+ * The plain name for an event, falling back to the code with spaces for one this package does not
+ * know (a site's own tester events, say).
+ *
+ * @param name - the GA4 event name
+ */
+export function eventLabel(name: string): string {
+	const known = EVENT_LABELS[name]
+	if (known) return known
+	const spaced = name.replace(/_/g, ' ').trim()
+	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+/**
  * Human-readable notices for every event in a range that is not fully covered.
  * Surfaced in the report envelope so the panel can show caveats without recomputing them.
  */
@@ -220,17 +257,18 @@ export function coverageNotices(
 
 	for (const name of eventNames) {
 		const coverage = coverageForRange(cutovers, name, range)
+		const label = eventLabel(name)
 
 		if (coverage.status === 'partial' && coverage.reason === 'spans_outage') {
-			notices.push(`${name} was ${describeOutage(coverage.outages[0])}, so figures for this range are too low — not a real decline.`)
+			notices.push(`${label} were ${describeOutage(coverage.outages[0])}, so figures for this range are too low — not a real decline.`)
 		} else if (coverage.status === 'partial') {
-			notices.push(`${name} was instrumented on ${coverage.cutover}; figures before that date are missing, not zero.`)
+			notices.push(`${label} have only been recorded since ${coverage.cutover}; days before that are missing, not zero.`)
 		} else if (coverage.status === 'none' && coverage.reason === 'outage') {
-			notices.push(`${name} was ${describeOutage(coverage.outages?.[0])}, covering this whole range. The figure is unavailable, not zero.`)
+			notices.push(`${label} were ${describeOutage(coverage.outages?.[0])}, covering this whole range, so there is no figure — not a zero.`)
 		} else if (coverage.status === 'none' && coverage.reason === 'not_instrumented') {
-			notices.push(`${name} is not instrumented on this site, so it cannot be reported for any range.`)
+			notices.push(`${label} are not recorded on this site, so there is no figure for any range.`)
 		} else if (coverage.status === 'none' && coverage.reason === 'before_cutover') {
-			notices.push(`${name} did not exist during this range; it was instrumented on ${coverage.cutover}.`)
+			notices.push(`${label} were not recorded yet in this range; recording began ${coverage.cutover}.`)
 		}
 	}
 

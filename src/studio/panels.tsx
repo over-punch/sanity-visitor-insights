@@ -835,14 +835,14 @@ function Verdict({ data, previous }: { data: MeasurementHealthData; previous?: M
 	// line and vanished entirely.
 	const shortfall = data.shortfallRatio
 	const seeing = shortfall !== null && shortfall !== undefined
-		? `GA4 is seeing ${formatPercent(1 - shortfall, 0)} of your traffic`
+		? `Google Analytics is seeing ${formatPercent(1 - shortfall, 0)} of your visits`
 		: null
 	const broken = shortfall === null || shortfall === undefined
 		? (data.capture?.discrepancy ? 'measurement disagrees between sources' : null)
 		: shortfall > 0.6
-			? `${seeing} — treat its figures as broken`
+			? `${seeing} — its visitor figures are far too low; your order and revenue figures are unaffected`
 			: shortfall > 0.35
-				? `${seeing} — its figures are undercounts, not what happened`
+				? `${seeing} — its visitor figures run low; your order and revenue figures are unaffected`
 				: data.capture?.discrepancy
 					? 'measurement disagrees between sources'
 					: null
@@ -1571,7 +1571,7 @@ export function JourneyPanel({ data }: { data: JourneyData }): React.ReactElemen
 						    a foundry owner, in the position a heading goes. The distinction it draws is
 						    real and load-bearing — it forbids reading the gaps as drop-off — so the
 						    wording changes and the claim does not. */}
-						{tracked ? 'Tracked path' : 'Not a tracked path'}
+						{tracked ? 'Followed visitor by visitor' : 'Each step counted separately'}
 					</Text>
 					<Text size={1} muted={tracked}>{data.approximationNote}</Text>
 				</Stack>
@@ -1664,7 +1664,7 @@ export function JourneyPanel({ data }: { data: JourneyData }): React.ReactElemen
 
 			{hiddenSteps.length > 0 && (
 				<Text size={1} muted>
-					Not shown: {hiddenSteps.map((step) => step.label.toLowerCase()).join(', ')} — not instrumented on
+					Not shown: {hiddenSteps.map((step) => step.label.toLowerCase()).join(', ')} — not recorded on
 					this site, so there is no figure to place in the funnel.
 				</Text>
 			)}

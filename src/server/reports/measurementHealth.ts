@@ -20,6 +20,18 @@
 
 import type { CrossSourceDay, EmailCampaign, MeasurementHealthData, TimelineEvent } from '../../reportData'
 import { SEND_WINDOW_DAYS, daysBetween, provisionalDates, shiftDays } from '../../core/ranges'
+
+/**
+ * Every ISO date from start to end, inclusive.
+ *
+ * @param start - first date, YYYY-MM-DD
+ * @param end - last date, YYYY-MM-DD
+ */
+function rangeDates(start: string, end: string): string[] {
+	const dates: string[] = []
+	for (let date = start, guard = 0; date <= end && guard < 800; date = shiftDays(date, 1), guard += 1) dates.push(date)
+	return dates
+}
 import type { DateRange, MetricValue } from '../../types'
 import { partial, estimated, ok, unavailable } from '../../types'
 import type { SiteAnalyticsConfig } from '../../core/siteConfig'
@@ -264,6 +276,8 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 	let vercelByDate: Record<string, number> = {}
 	/** GA4's own purchase count, for the orders-based capture estimate. */
 	let ga4Purchases: number | null = null
+	/** GA4 purchases per day, so the capture estimate can use only fully recorded days. */
+	const ga4PurchasesByDate = new Map<string, number>()
 	/** GA4 sessions whose medium is email, for the campaign-cohort capture estimate. */
 	let emailSessions: number | null = null
 
@@ -336,8 +350,12 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 					// the orders that exist. Batched with the rest, so it costs a row and not a
 					// round trip.
 					metrics: [{ name: 'eventCount' }],
+					// By day, so the capture estimate can be built from the days both sides recorded
+					// in full — the same discipline the pageview shortfall follows.
+					dimensions: [{ name: 'date' }],
 					dateRanges: [{ startDate: range.start, endDate: range.end }],
 					dimensionFilter: eventNamesFilter(['purchase']),
+					limit: 400,
 				},
 				{
 					// Sessions GA4 attributes to email. The denominator side of this comes from
@@ -386,6 +404,15 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 			}
 
 			ga4Purchases = purchases ? sumFirstMetric(purchases) : null
+			if (purchases) {
+				for (const row of purchases.rows) {
+					const raw = row.dimensions[0] ?? ''
+					const value = row.metrics[0]
+					if (/^\d{8}$/.test(raw) && value !== undefined && Number.isFinite(value)) {
+						ga4PurchasesByDate.set(`${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`, value)
+					}
+				}
+			}
 
 			emailSessions = emailReport ? sumFirstMetric(emailReport) : null
 
@@ -696,8 +723,46 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 	// The capture model. Each ratio is an independent estimate of the same quantity, which is what
 	// makes them worth holding together: one is a curiosity, three that agree are a measurement,
 	// and three that disagree say WHERE the problem is rather than merely that there is one.
+	/*
+	 * The orders estimate, from settled and fully recorded days only.
+	 *
+	 * It divided the range's GA4 purchases by its orders, including the last two days GA4 has not
+	 * finished processing and any day the purchase tag was not firing (an outage, or before it was
+	 * added) — days where orders exist and GA4 cannot have them, so the estimate called GA4 worse
+	 * than it was, and every figure grossed up from it was inflated to match.
+	 */
+	const settledOrders = (() => {
+		if (ga4Purchases === null || orderTotal === null || !ordersMeasured) return null
+		let purchasesSeen = 0
+		let ordersCounted = 0
+		let excludedDays = 0
+		for (const date of rangeDates(range.start, range.end)) {
+			const recorded = coverageForAny(config.eventCutovers, ['purchase'], { start: date, end: date }).status === 'full'
+			if (unsettled.has(date) || !recorded) {
+				if ((ordersByDate[date] ?? 0) > 0) excludedDays += 1
+				continue
+			}
+			purchasesSeen += ga4PurchasesByDate.get(date) ?? 0
+			ordersCounted += ordersByDate[date] ?? 0
+		}
+		if (excludedDays > 0) {
+			input.notices?.push(
+				`The Google Analytics capture rate leaves out ${excludedDays} day${excludedDays === 1 ? '' : 's'} with orders that Google Analytics had not finished processing or was not recording purchases on.`,
+			)
+		}
+		return { purchasesSeen, ordersCounted }
+	})()
+	// GA4's purchase count and the order count answer different questions and rarely match: GA4
+	// misses visitors who refuse cookies, and the order count excludes unpaid and test orders.
+	if (ga4Purchases !== null && orderTotal !== null && ga4Purchases !== orderTotal) {
+		input.notices?.push(
+			`Google Analytics recorded ${ga4Purchases} purchase${ga4Purchases === 1 ? '' : 's'} against ${orderTotal} counted order${orderTotal === 1 ? '' : 's'}. ` +
+			'The order count is the true figure; Google Analytics misses buyers who refuse cookies and may count test or unpaid checkouts.',
+		)
+	}
+
 	const capture = captureModel([
-		ga4Purchases !== null && orderTotal !== null ? fromOrders(ga4Purchases, orderTotal) : null,
+		settledOrders !== null ? fromOrders(settledOrders.purchasesSeen, settledOrders.ordersCounted) : null,
 		/*
 		 * Built from the SETTLED days, like the shortfall beside it.
 		 *

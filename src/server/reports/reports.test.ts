@@ -332,7 +332,7 @@ describe('journey', () => {
 		expect(data.approximate).toBe(true)
 		// The wording a foundry owner meets, not the analyst's phrase. "Independent per-step totals"
 		// was removed from the heading above this and survived in the body beneath it.
-		expect(data.approximationNote).toContain('Each step is counted on its own')
+		expect(data.approximationNote).toContain('each step is counted on its own')
 		expect(data.approximationNote).not.toContain('independent per-step totals')
 	})
 
@@ -915,8 +915,8 @@ describe('journey funnel', () => {
 		expect(result.approximate).toBe(true)
 		// The claim is that the fallback DENIES a tracked sequence, whatever words it uses — and
 		// forbids the drop-off reading that denial exists to prevent.
-		expect(result.approximationNote).toContain('cannot follow one visitor through a sequence')
-		expect(result.approximationNote).toContain('not a number of people who left')
+		expect(result.approximationNote).toContain('could not follow visitors step by step')
+		expect(result.approximationNote).toContain('not the number of people who stopped there')
 		expect(result.steps.every((step) => step.count.status !== 'unavailable')).toBe(true)
 	})
 
@@ -2803,5 +2803,32 @@ describe('independent sources run together', () => {
 		}
 		await journey(siteConfig(), ga4 as never, range, [])
 		expect(funnelStartedBeforeTotalsResolved).toBe(true)
+	})
+})
+
+describe('the orders capture estimate uses only fully recorded days', () => {
+	it('leaves out days Google Analytics has not finished processing', async () => {
+		// Six orders on a settled day, all seen by GA4; two on the last day, which GA4 has not
+		// processed yet. Whole-range division reads that as GA4 missing a quarter of purchases.
+		const notices: string[] = []
+		const data = await measurementHealth({
+			config: siteConfig(),
+			range,
+			notices,
+			now: new Date('2026-08-26T18:00:00Z'),
+			ga4: createFakeGa4Client({
+				batch: (requests) => requests.map((request) => {
+					const isPurchases = JSON.stringify(request.dimensionFilter ?? {}).includes('"purchase"')
+					if (isPurchases) return makeGa4Report([{ dimensions: ['20260821'], metrics: [6] }])
+					return makeGa4Total(0)
+				}),
+			}),
+			vercel: null,
+			sanity: createFakeSanityClient(() => makeOrders([...Array(6).fill('2026-08-21'), '2026-08-26', '2026-08-26'])),
+		} as never)
+		const orders = data.capture?.estimates.find((e) => e.basis === 'orders')
+		expect(orders?.rate).toBe(1)
+		expect(orders?.actual).toBe(6)
+		expect(notices.some((n) => n.includes('leaves out 1 day'))).toBe(true)
 	})
 })
