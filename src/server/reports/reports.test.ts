@@ -2755,3 +2755,13 @@ describe('library coverage — the styles nobody has bought', () => {
 		expect(await run([], [{ ids: ['g1'] }])).toBeNull()
 	})
 })
+
+describe('landing paths leave the server without personal query data', () => {
+	it('keeps campaign tags and drops every other parameter', async () => {
+		const { sanitiseLandingPath } = await import('./acquisition')
+		expect(sanitiseLandingPath('/reset?token=abc&email=a%40b.test')).toBe('/reset')
+		expect(sanitiseLandingPath('/fonts/omnes?utm_source=news&gclid=XYZ&cart=123')).toBe('/fonts/omnes?utm_source=news')
+		expect(sanitiseLandingPath('/licence?licensee=tok#frag')).toBe('/licence')
+		expect(sanitiseLandingPath('/')).toBe('/')
+	})
+})

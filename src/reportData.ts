@@ -297,6 +297,8 @@ export interface AcquisitionData {
 	topLandingPages?: LandingPage[]
 	/** ISO currency for the apportioned figures, from site config. Null when the site names none. */
 	currency?: string | null
+	/** The site's origin, e.g. `https://www.dardenstudio.com`, for linking landing paths. Absent on older handlers. */
+	siteOrigin?: string | null
 }
 
 // ---------------------------------------------------------------------------

@@ -127,6 +127,27 @@ function isLinkableHost(source: string): boolean {
 }
 
 /**
+ * The link for a landing path, or null when it must not be linked.
+ *
+ * Only a plain site-relative path (`/fonts/omnes`) on a known https origin becomes a link.
+ * Protocol-relative values (`//elsewhere.test`), schemes and anything without a leading slash stay
+ * text: landing paths are GA4 data, and GA4 accepts whatever a client sends it.
+ *
+ * @param origin - the site's origin, e.g. `https://www.dardenstudio.com`, or null
+ * @param path - the landing path as reported
+ */
+export function landingHref(origin: string | null, path: string): string | null {
+	if (!origin || !/^https:\/\/[a-z0-9.-]+$/i.test(origin)) return null
+	if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return null
+	try {
+		const url = new URL(path, origin)
+		return url.origin === origin ? url.toString() : null
+	} catch {
+		return null
+	}
+}
+
+/**
  * Card row that reflows by available width rather than by viewport breakpoints.
  *
  * The Studio panel is a resizable pane inside a Studio inside, sometimes, an iframe — its width has
@@ -1352,7 +1373,7 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 					tone="secondary"
 					subtitle="The page a visit started on, busiest first."
 				>
-					<LandingPagesTable rows={data.topLandingPages ?? []} />
+					<LandingPagesTable rows={data.topLandingPages ?? []} siteOrigin={data.siteOrigin ?? null} />
 				</Section>
 			)}
 		</div>
@@ -1659,8 +1680,9 @@ export function JourneyPanel({ data }: { data: JourneyData }): React.ReactElemen
  * a hundred lines of column definitions between them. Behaviour is unchanged.
  *
  * @param rows - landing pages, busiest first
+ * @param siteOrigin - the site origin paths are linked against, or null to leave them unlinked
  */
-function LandingPagesTable({ rows }: { rows: LandingPage[] }): React.ReactElement {
+function LandingPagesTable({ rows, siteOrigin = null }: { rows: LandingPage[]; siteOrigin?: string | null }): React.ReactElement {
 	return (
 		<SortableTable<LandingPage>
 						caption="Landing pages by sessions"
@@ -1679,11 +1701,19 @@ function LandingPagesTable({ rows }: { rows: LandingPage[] }): React.ReactElemen
 								// the foundry's own URLs were the one table that did not link while
 								// referrer hosts did, and then rendered plain text. A comment asserting
 								// something the code does not do is worse than no comment.
-								render: (page) => (
-									<Text size={1}>
-										<a href={page.path} target="_blank" rel="noopener noreferrer" style={sourceLink}>{page.path}</a>
-									</Text>
-								),
+								// Linked only as a path on the site's own origin. The value is GA4 data, which
+								// anyone can send, so a `//host` or `javascript:` value must never become an
+								// href — and a bare path resolved against the Studio's host, not the site's.
+								render: (page) => {
+									const href = landingHref(siteOrigin, page.path)
+									return (
+										<Text size={1}>
+											{href
+												? <a href={href} target="_blank" rel="noopener noreferrer" style={sourceLink}>{page.path}</a>
+												: page.path}
+										</Text>
+									)
+								},
 							},
 							{
 								key: 'sessions',

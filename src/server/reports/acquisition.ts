@@ -388,17 +388,27 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 			limit: 25,
 		})
 
-		topLandingPages = landings.rows.map((row) => {
+		// Query strings are reduced to campaign tags before anything leaves the server. The raw
+		// dimension carries whatever a link put there — password-reset tokens with an email address,
+		// licensee links, cart ids, payment session ids, mailing-list ids — and it reached the panel
+		// and its CSV export verbatim. Rows that collapse to the same page are merged.
+		const merged = new Map<string, { sessions: number; engaged: number | null }>()
+		for (const row of landings.rows) {
+			const path = sanitiseLandingPath(row.dimensions[0] ?? '(unknown)')
 			const sessions = Number.isFinite(row.metrics[0]) ? (row.metrics[0] as number) : 0
 			const engaged = Number.isFinite(row.metrics[1]) ? (row.metrics[1] as number) : null
-			return {
-				path: row.dimensions[0] ?? '(unknown)',
-				sessions,
-				engagedSessions: engaged,
-				// Withheld rather than shown as 0% when there are no sessions to divide by.
-				engagementRate: engaged !== null && sessions > 0 ? engaged / sessions : null,
-			}
-		})
+			const entry = merged.get(path) ?? { sessions: 0, engaged: 0 }
+			entry.sessions += sessions
+			entry.engaged = entry.engaged === null || engaged === null ? null : entry.engaged + engaged
+			merged.set(path, entry)
+		}
+		topLandingPages = [...merged].map(([path, { sessions, engaged }]) => ({
+			path,
+			sessions,
+			engagedSessions: engaged,
+			// Withheld rather than shown as 0% when there are no sessions to divide by.
+			engagementRate: engaged !== null && sessions > 0 ? engaged / sessions : null,
+		})).sort((a, b) => b.sessions - a.sessions)
 	} catch (e) {
 		// Supplementary; losing it must not cost the funnel. Logged loudly rather than swallowed,
 		// which is how the previous version of this block stayed broken indefinitely.
@@ -417,6 +427,9 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 		actualOrders: actuals?.orders ?? null,
 		ordersMissingTotal: actuals?.ordersMissingTotal ?? null,
 		currency: config.orders?.currency ?? null,
+		// The site's own origin, so the panel can link a landing path to the page rather than
+		// resolving it against the Studio's host. Null when no hostname is configured.
+		siteOrigin: config.ga4?.hostnames?.[0] ? `https://${config.ga4.hostnames[0]}` : null,
 		// Withheld, not approximated, when the denominator cannot be trusted. A share of an unknown
 		// whole is not a smaller truth, it is a different number wearing a percent sign.
 		designIndustryShare: totalIsComplete && totalSessions > 0 ? sumWhere((r) => r.designIndustry) / totalSessions : null,
@@ -425,6 +438,31 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 		/** True when GA4 held more source rows than were returned under `limit`. */
 		rowsTruncated: report.rowCount > report.rows.length,
 	}
+}
+
+/** Query parameters kept on a landing path: campaign tags, which describe a link, not a person. */
+const KEPT_QUERY_PARAMS = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'])
+
+/**
+ * A landing path with every query parameter dropped except campaign tags.
+ *
+ * Kept: `utm_*`, so a paid landing page is still told apart from its organic twin — the reason
+ * the query was read at all. Dropped: everything else, including click ids, which identify one
+ * ad click and so one person.
+ *
+ * @param raw - GA4's `landingPagePlusQueryString` value
+ */
+export function sanitiseLandingPath(raw: string): string {
+	const index = raw.indexOf('?')
+	const path = (index === -1 ? raw : raw.slice(0, index)).split('#')[0] ?? ''
+	if (index === -1) return path
+	const params = new URLSearchParams(raw.slice(index + 1).split('#')[0])
+	const kept = new URLSearchParams()
+	for (const [key, value] of params) {
+		if (KEPT_QUERY_PARAMS.has(key.toLowerCase())) kept.append(key.toLowerCase(), value)
+	}
+	const query = kept.toString()
+	return query ? `${path}?${query}` : path
 }
 
 export type { AcquisitionData, SourceRow } from '../../reportData'

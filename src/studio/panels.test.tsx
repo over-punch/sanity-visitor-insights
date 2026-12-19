@@ -5369,3 +5369,14 @@ describe('Analytics naming and source rows', () => {
 		expect(failing).not.toMatch(/VISITOR_INSIGHTS|_KEY|_TOKEN/)
 	})
 })
+
+describe('landing-page links', () => {
+	it('links only site-relative paths on the site origin', async () => {
+		const { landingHref } = await import('./panels')
+		expect(landingHref('https://www.site.test', '/fonts/a?utm_source=x')).toBe('https://www.site.test/fonts/a?utm_source=x')
+		expect(landingHref('https://www.site.test', '//evil.test/x')).toBeNull()
+		expect(landingHref('https://www.site.test', '/\\evil.test')).toBeNull()
+		expect(landingHref('https://www.site.test', 'javascript:alert(1)')).toBeNull()
+		expect(landingHref(null, '/fonts/a')).toBeNull()
+	})
+})
