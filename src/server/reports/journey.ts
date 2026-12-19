@@ -102,6 +102,36 @@ export async function journey(config: SiteAnalyticsConfig, ga4: Ga4Client, range
 
 	const queryable = coverages.filter((entry) => entry.coverage.status !== 'none')
 
+	// The three GA4 calls this report makes — per-step totals, the tracked funnel and the other
+	// outcomes — are independent, so they run together. They ran one after another, which made
+	// this the slowest tab by the sum of three round trips.
+	const outcomesPromise = otherOutcomes(config, ga4, range)
+	const funnelRungs = coverages
+		.filter((entry) => entry.coverage.status !== 'none')
+		.map((entry) => ({ step: entry.step, events: entry.events, coverage: entry.coverage }))
+	const funnelPromise = funnelRungs.length >= 2
+		? ga4.runFunnelReport(
+			funnelRungs.map((rung) => ({ name: rung.step.label, eventNames: rung.events })),
+			{ startDate: range.start, endDate: range.end },
+			// Device, and it costs nothing: GA4 returns the undivided RESERVED_TOTAL rows in the
+			// same response, so the funnel below is the same funnel it always was and the split
+			// arrives alongside it. Device because it is the split that actually separates a
+			// foundry's visitors — a type tester is a desktop instrument, and the undivided
+			// funnel averages two populations that behave nothing alike.
+			SEGMENT_DIMENSION,
+		).then((funnel) => ({ funnel, error: null }), (error: Error) => ({ funnel: null, error }))
+		: Promise.resolve({ funnel: null, error: null })
+
+	// A server-sent purchase has no browser session, so a closed funnel cannot count it unless the
+	// site passes the visitor's GA client id with it. Said where the reader sees the Purchased step.
+	const serverSent = config.ga4?.serverSentEvents ?? ['purchase']
+	if (serverSent.includes('purchase') && !config.ga4?.purchaseJoinsSession && queryable.some((entry) => entry.step.event === 'purchase')) {
+		notices?.push(
+			'Purchases on this site are recorded by the server after payment, so most cannot be linked to the visit that made them. ' +
+			'The Purchased step therefore reads lower than your real orders; the Overview tab has the true order count.',
+		)
+	}
+
 	// One request per step, filtered to that step's event or events. A site mapping several
 	// events onto one step gets them summed, since they describe the same interaction.
 	const reports = await ga4.batchRunReports(
@@ -165,27 +195,20 @@ export async function journey(config: SiteAnalyticsConfig, ga4: Ga4Client, range
 	// would close the funnel at that point and report zero for everything after it, which reads as
 	// a catastrophic drop-off rather than as an uninstrumented site.
 	let sequencedSteps: JourneyStep[] | null = null
-	const funnelRungs = coverages
-		.filter((entry) => entry.coverage.status !== 'none')
-		.map((entry) => ({ step: entry.step, events: entry.events, coverage: entry.coverage }))
 
 	// Filled only when the tracked funnel answers. Under the fallback there is no funnel to split,
 	// and a "breakdown" of independent per-step totals would be four more ways to misread them.
 	let segments: JourneySegment[] = []
 
-	if (funnelRungs.length >= 2) {
+	const funnelResult = await funnelPromise
+	if (funnelResult.error) {
+		// Expected on any property where the alpha endpoint is unavailable or the funnel quota
+		// is spent. The per-step totals below still answer the question, less precisely.
+		console.warn('Visitor insights: funnel report unavailable, using per-step totals:', funnelResult.error.message)
+	}
+	const funnel = funnelResult.funnel
+	if (funnel) {
 		try {
-			const funnel = await ga4.runFunnelReport(
-				funnelRungs.map((rung) => ({ name: rung.step.label, eventNames: rung.events })),
-				{ startDate: range.start, endDate: range.end },
-				// Device, and it costs nothing: GA4 returns the undivided RESERVED_TOTAL rows in the
-				// same response, so the funnel below is the same funnel it always was and the split
-				// arrives alongside it. Device because it is the split that actually separates a
-				// foundry's visitors — a type tester is a desktop instrument, and the undivided
-				// funnel averages two populations that behave nothing alike.
-				SEGMENT_DIMENSION,
-			)
-
 			if (funnel.sampled) {
 				notices?.push('GA4 answered this funnel from a sample, so the step counts are estimates.')
 			}
@@ -252,9 +275,8 @@ export async function journey(config: SiteAnalyticsConfig, ga4: Ga4Client, range
 				})
 			}
 		} catch (e) {
-			// Expected on any property where the alpha endpoint is unavailable or the funnel quota
-			// is spent. The per-step totals below still answer the question, less precisely.
-			console.warn('Visitor insights: funnel report unavailable, using per-step totals:', (e as Error).message)
+			// A response that does not parse into the funnel asked for falls back like a failed call.
+			console.warn('Visitor insights: funnel report unusable, using per-step totals:', (e as Error).message)
 		}
 	}
 
@@ -266,7 +288,7 @@ export async function journey(config: SiteAnalyticsConfig, ga4: Ga4Client, range
 		// from that same response — then describe a funnel the panel is not showing.
 		segments: sequencedSteps ? segments : [],
 		segmentDimension: 'device',
-		outcomes: await otherOutcomes(config, ga4, range),
+		outcomes: await outcomesPromise,
 		measurement: sequencedSteps ? 'sequence' : 'independent-totals',
 		approximate: !sequencedSteps,
 		approximationNote: sequencedSteps ? SEQUENCE_NOTE : APPROXIMATION_NOTE,

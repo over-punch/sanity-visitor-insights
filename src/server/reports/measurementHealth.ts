@@ -38,7 +38,7 @@ import type { MailchimpClient } from '../mailchimp'
 const EMAIL_SETTLE_DAYS = 3
 import { eventNamesFilter, sumFirstMetric, type Ga4Client } from '../ga4'
 import type { VercelClient } from '../vercel'
-import { zonedDay, countOrders, orderQueryOptions, type SanityQueryClient } from '../orders'
+import { zonedDay, countOrders, orderQueryOptions, UNKNOWN_STATUS, type SanityQueryClient } from '../orders'
 
 /** Whole days covered by a range, inclusive of both ends. */
 function daysInRange(range: DateRange): number {
@@ -497,6 +497,27 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 				input.notices?.push(
 					`${counts.ordersMissingTotal} of ${counts.total} counted orders carry no usable total, ` +
 					`so revenue covers fewer orders than the order count.`,
+				)
+			}
+			// Every order reading "(no status)" almost always means the status field is named wrong —
+			// commonly a status nested under an object (`orderStatus.status`) left at the default. The
+			// allow-list then matches nothing, or, with no allow-list, failed and pending orders count
+			// as sales. Said plainly, because the figures look normal either way.
+			const statusKeys = Object.keys(counts.byStatus)
+			if (statusKeys.length === 1 && statusKeys[0] === UNKNOWN_STATUS && (counts.byStatus[UNKNOWN_STATUS] ?? 0) > 0) {
+				console.warn(
+					`Visitor insights: every order in range reads "${UNKNOWN_STATUS}" — check orders.statusField ` +
+					`("${config.orders.statusField ?? 'orderStatus'}"); a nested status needs a dotted path such as "orderStatus.status".`,
+				)
+				input.notices?.push(
+					'None of these orders has a readable status, so failed or unpaid orders may be counted as sales. ' +
+					'The site\'s Analytics setup needs to point at the order status field (developer fix).',
+				)
+			}
+			if (counts.ordersOtherCurrency > 0) {
+				input.notices?.push(
+					`${counts.ordersOtherCurrency} order${counts.ordersOtherCurrency === 1 ? ' was' : 's were'} paid in another currency ` +
+					`and ${counts.ordersOtherCurrency === 1 ? 'is' : 'are'} counted as orders but left out of revenue.`,
 				)
 			}
 			if (counts.excludedByStatus > 0) {

@@ -295,6 +295,47 @@ export interface Ga4ClientOptions {
 	 * two businesses together and calls the total one site.
 	 */
 	hostnames?: readonly string[]
+	/**
+	 * Events the site sends from its server (GA4 Measurement Protocol) rather than the browser.
+	 *
+	 * A server-sent hit carries no page, so GA4 records its hostName as `(not set)` and the hostname
+	 * filter dropped every one of them — on a site whose purchases are sent from the payment webhook,
+	 * that is every purchase, which then read as a broken purchase tag. Hits of these events with an
+	 * unset host are kept. Defaults to `['purchase']`; pass `[]` to keep the strict filter.
+	 */
+	serverSentEvents?: readonly string[]
+}
+
+/** The value GA4 reports for a dimension a hit did not carry. */
+export const GA4_NOT_SET = '(not set)'
+
+/** Events assumed to be sent from the server unless a site says otherwise. */
+export const DEFAULT_SERVER_SENT_EVENTS: readonly string[] = ['purchase']
+
+/**
+ * The client-wide hostname filter: the site's hosts, plus server-sent events with no host.
+ *
+ * @param hostnames - bare hosts, e.g. `www.dardenstudio.com`
+ * @param serverSentEvents - events whose `(not set)` host is accepted
+ */
+export function siteHostFilter(hostnames: readonly string[], serverSentEvents: readonly string[]): unknown {
+	const hosts = hostnameFilter(hostnames)
+	if (serverSentEvents.length === 0) return hosts
+	return {
+		orGroup: {
+			expressions: [
+				hosts,
+				{
+					andGroup: {
+						expressions: [
+							{ filter: { fieldName: 'hostName', stringFilter: { matchType: 'EXACT', value: GA4_NOT_SET } } },
+							{ filter: { fieldName: 'eventName', inListFilter: { values: [...serverSentEvents] } } },
+						],
+					},
+				},
+			],
+		},
+	}
 }
 
 /**
@@ -369,7 +410,11 @@ export function alignBatch(chunks: Array<{ reports: Ga4Report[]; expected: numbe
  */
 export function createGa4Client(propertyId: string, key: ServiceAccountKey, options: Ga4ClientOptions = {}): Ga4Client {
 	const hosts = options.hostnames && options.hostnames.length > 0 ? options.hostnames : null
-	const hostFilter = hosts ? hostnameFilter(hosts) : undefined
+	// Reports use the server-sent-aware filter. The funnel keeps the strict one: a server-sent hit
+	// has no session to sit in, so it cannot complete a closed funnel either way, and the journey
+	// report says so beside the Purchased step.
+	const hostFilter = hosts ? siteHostFilter(hosts, options.serverSentEvents ?? DEFAULT_SERVER_SENT_EVENTS) : undefined
+	const funnelHostFilter = hosts ? hostnameFilter(hosts) : undefined
 
 	/** AND the client's hostname filter into a request's own filter, if there is one of each. */
 	function narrow(request: Ga4ReportRequest): Ga4ReportRequest {
@@ -479,7 +524,7 @@ export function createGa4Client(propertyId: string, key: ServiceAccountKey, opti
 				},
 			}
 
-			if (hostFilter) body.dimensionFilter = hostFilter
+			if (funnelHostFilter) body.dimensionFilter = funnelHostFilter
 			// Five values: enough for deviceCategory (three) and for a channel split's real head,
 			// without turning one funnel into a wall of near-empty segments.
 			if (breakdown) body.funnelBreakdown = { breakdownDimension: { name: breakdown }, limit: 5 }

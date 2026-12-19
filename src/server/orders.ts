@@ -56,6 +56,20 @@ export interface OrderQueryOptions {
 	countedStatuses?: readonly string[]
 	totalField?: string
 	totalInMinorUnits?: boolean
+	/**
+	 * Path, inside one order line, to the typeface reference. Defaults to `typeface`, the shape every
+	 * current site uses (`typefaces[] = { typeface: ref, fonts[], licence tiers }`). Null when the
+	 * order field is itself an array of references.
+	 */
+	typefaceRefPath?: string | null
+	/** Field holding tax included in `totalField`, netted out of revenue when named. */
+	taxField?: string
+	/** Field holding the amount refunded on the order, netted out of revenue when named. */
+	refundedField?: string
+	/** Field holding the order's ISO 4217 currency code, so orders in another currency are not summed. */
+	currencyField?: string
+	/** The currency revenue is reported in; orders whose `currencyField` differs are kept out of revenue. */
+	currency?: string
 }
 
 /**
@@ -76,6 +90,11 @@ export function orderQueryOptions(
 		countedStatuses?: readonly string[]
 		totalField?: string
 		totalInMinorUnits?: boolean
+		typefaceRefPath?: string | null
+		taxField?: string
+		refundedField?: string
+		currencyField?: string
+		currency?: string
 	},
 	range: { start: string; end: string; timezone: string },
 ): OrderQueryOptions {
@@ -89,7 +108,32 @@ export function orderQueryOptions(
 		countedStatuses: orders.countedStatuses,
 		totalField: orders.totalField,
 		totalInMinorUnits: orders.totalInMinorUnits,
+		typefaceRefPath: orders.typefaceRefPath,
+		taxField: orders.taxField,
+		refundedField: orders.refundedField,
+		currencyField: orders.currencyField,
+		currency: orders.currency,
 	}
+}
+
+/** Default path, inside an order line, to its typeface reference. */
+export const DEFAULT_TYPEFACE_REF_PATH = 'typeface'
+
+/**
+ * GROQ projection resolving each order line to its typeface's title.
+ *
+ * Every site's order line is an OBJECT — `{ typeface: ref, fonts[], licenseDesktop, … }` — and the
+ * old projection dereferenced the line itself (`typefaces[]->`), which on an object yields null.
+ * Every family therefore read zero purchases and zero revenue on every site, silently. The line's
+ * reference is now followed through `typefaceRefPath`; null keeps the bare reference-array shape.
+ *
+ * @param typefacesField - the order field holding the lines
+ * @param refPath - path inside a line to the typeface reference, or null for a reference array
+ */
+export function typefaceTitleProjection(typefacesField: string, refPath: string | null | undefined): string {
+	const path = refPath === undefined ? DEFAULT_TYPEFACE_REF_PATH : refPath
+	if (path === null || path === '') return `${typefacesField}[]->{ title }`
+	return `${typefacesField}[]{ "title": ${path}->title }`
 }
 
 /** Daily order figures across a range. */
@@ -120,7 +164,8 @@ export interface OrderCounts {
 	 * Always zero when no total field is configured.
 	 */
 	ordersMissingTotal: number
-	/** Whether a status allow-list was applied at all. */
+	/** Counted orders kept out of revenue because their currency differs from the reported one. */
+	ordersOtherCurrency: number
 }
 
 /**
@@ -251,6 +296,9 @@ function projection(options: OrderQueryOptions, extra: string[] = []): string {
 	const fields = [...SAFE_ORDER_FIELDS, ...extra]
 	fields.push(`"status": ${options.statusField ?? DEFAULT_STATUS_FIELD}`)
 	if (options.totalField) fields.push(`"orderTotal": ${options.totalField}`)
+	if (options.totalField && options.taxField) fields.push(`"orderTax": ${options.taxField}`)
+	if (options.totalField && options.refundedField) fields.push(`"orderRefunded": ${options.refundedField}`)
+	if (options.totalField && options.currencyField) fields.push(`"orderCurrency": ${options.currencyField}`)
 	return `{ ${fields.join(', ')} }`
 }
 
@@ -259,6 +307,34 @@ interface SafeOrder {
 	_createdAt: string
 	status?: string | null
 	orderTotal?: number | null
+	orderTax?: number | null
+	orderRefunded?: number | null
+	orderCurrency?: string | null
+}
+
+/** Marker for an order whose currency differs from the one revenue is reported in. */
+const OTHER_CURRENCY = Symbol('other-currency')
+
+/**
+ * The revenue an order contributes, in major units, after netting tax and refunds.
+ *
+ * Tax is collected for a government, and a refunded amount was never kept, so a gross total
+ * overstates what a family earned. Both are netted only when the site names their fields; a blank
+ * tax or refund reads as zero, because "no refund recorded" is the normal case. Orders in another
+ * currency are kept out entirely rather than summed as if a yen were a dollar.
+ *
+ * @returns the net value, null when the order has no usable total, or OTHER_CURRENCY
+ */
+function orderValue(order: SafeOrder, options: OrderQueryOptions): number | null | typeof OTHER_CURRENCY {
+	if (options.currencyField && options.currency) {
+		const code = typeof order.orderCurrency === 'string' ? order.orderCurrency.trim().toUpperCase() : ''
+		if (code !== '' && code !== options.currency.toUpperCase()) return OTHER_CURRENCY
+	}
+	const gross = money(order.orderTotal, options.totalInMinorUnits)
+	if (gross === null) return null
+	const tax = options.taxField ? money(order.orderTax, options.totalInMinorUnits) ?? 0 : 0
+	const refunded = options.refundedField ? money(order.orderRefunded, options.totalInMinorUnits) ?? 0 : 0
+	return gross - tax - refunded
 }
 
 /** Normalise a status value into the key used for the breakdown. */
@@ -337,6 +413,7 @@ export async function countOrders(
 	let revenue = 0
 	let excludedByStatus = 0
 	let missingTotal = 0
+	let otherCurrency = 0
 
 	for (const order of orders) {
 		const status = statusKey(order.status)
@@ -359,19 +436,15 @@ export async function countOrders(
 		const date = zonedDay(order._createdAt, options.timezone)
 		// An order whose timestamp cannot be read still counts toward the totals — it exists — but it
 		// cannot be placed on a day, and inventing one would draw it on the chart as fact.
-		if (date === null) {
-			total += 1
-			const untimed = money(order.orderTotal, options.totalInMinorUnits)
-			if (untimed !== null) revenue = (revenue ?? 0) + untimed
-			continue
-		}
-		byDate[date] = (byDate[date] ?? 0) + 1
+		if (date !== null) byDate[date] = (byDate[date] ?? 0) + 1
 		total += 1
 
-		const value = money(order.orderTotal, options.totalInMinorUnits)
-		if (value !== null) {
+		const value = orderValue(order, options)
+		if (value === OTHER_CURRENCY) {
+			otherCurrency += 1
+		} else if (value !== null) {
 			revenue += value
-			revenueByDate[date] = (revenueByDate[date] ?? 0) + value
+			if (date !== null) revenueByDate[date] = (revenueByDate[date] ?? 0) + value
 		} else if (options.totalField) {
 			// A counted order carrying no usable total. Darden's amountCharged is blank where
 			// nothing was captured or the order predates the field, so revenue can silently cover
@@ -388,6 +461,7 @@ export async function countOrders(
 		byStatus,
 		excludedByStatus,
 		ordersMissingTotal: missingTotal,
+		ordersOtherCurrency: otherCurrency,
 	}
 }
 
@@ -612,7 +686,7 @@ export async function countOrdersByTypeface(
 
 	// Dereferences only the typeface title — never the order's customer fields.
 	const query = `*[${orderFilter(options.documentType, options.excludeFilter)}]${projection(options, [
-		`"typefaces": ${typefacesField}[]->{ title }`,
+		`"typefaces": ${typefaceTitleProjection(typefacesField, options.typefaceRefPath)}`,
 	])}`
 
 	const orders = await client.fetch<Array<SafeOrder & { typefaces?: Array<{ title?: string } | null> | null }>>(
@@ -636,7 +710,8 @@ export async function countOrdersByTypeface(
 			const title = typeface?.title
 			if (title) families.add(title)
 		}
-		const value = money(order.orderTotal, options.totalInMinorUnits)
+		const netted = orderValue(order, options)
+		const value = netted === OTHER_CURRENCY ? null : netted
 
 		if (families.size === 0) {
 			// An order whose typefaces do not resolve. Its whole total is real revenue that no
@@ -728,7 +803,8 @@ export async function countLicenceTiers(
 
 		if (keys.length === 0) continue
 
-		const value = money(order.orderTotal, options.totalInMinorUnits)
+		const netted = orderValue(order, options)
+		const value = netted === OTHER_CURRENCY ? null : netted
 		const share = value !== null ? value / keys.length : null
 
 		// Deduped per order: the same tier on two typefaces of one order is one order for that row.

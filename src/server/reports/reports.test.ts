@@ -34,14 +34,14 @@ import {
 	makeOrders,
 	makeVercelPageviews,
 } from '../../testing/fakes'
-import { hasRequiredRole } from '../auth'
+import { hasRequiredRole } from '../studioAuth'
 import { countOrders, countOrdersByTypeface, orderQueryOptions } from '../orders'
 import { andFilters, createGa4Client, eventNameFilter, hostnameFilter } from '../ga4'
 import { createMailchimpClient, datacenterFromKey } from '../mailchimp'
 import { previousRange, zonedDayEndUtc, zonedDayStartUtc } from '../../core/ranges'
 import { parseFunnelReport } from '../ga4'
 import { COMPARED_REPORTS, ENV_VARS, createVisitorInsightsHandler } from '../createHandler'
-import type { HandlerRequest, HandlerResponse } from '../auth'
+import type { HandlerRequest, HandlerResponse } from '../studioAuth'
 import { attributeToSends, measurementHealth } from './measurementHealth'
 import { acquisition } from './acquisition'
 import { journey } from './journey'
@@ -1419,6 +1419,7 @@ describe('what the GA4 client actually sends', () => {
 	async function captureRequests(
 		hostnames: readonly string[] | undefined,
 		run: (client: ReturnType<typeof createGa4Client>) => Promise<unknown>,
+		serverSentEvents: readonly string[] = [],
 	) {
 		const bodies: Array<{ path: string; body: Record<string, unknown> }> = []
 		const realFetch = globalThis.fetch
@@ -1435,7 +1436,7 @@ describe('what the GA4 client actually sends', () => {
 		})) as unknown as typeof fetch
 
 		try {
-			await run(createGa4Client('123', { client_email: 'x', private_key: 'y' } as never, { hostnames }))
+			await run(createGa4Client('123', { client_email: 'x', private_key: 'y' } as never, { hostnames, serverSentEvents }))
 		} finally {
 			globalThis.fetch = realFetch
 		}
@@ -1468,6 +1469,41 @@ describe('what the GA4 client actually sends', () => {
 		expect(bodies[0]?.body.dimensionFilter).toEqual({
 			filter: { fieldName: 'hostName', inListFilter: { values: ['www.dardenstudio.com'] } },
 		})
+	})
+
+	it('keeps server-sent purchases, whose host is (not set), by default', async () => {
+		// A Measurement Protocol purchase has no page, so GA4 records no host. The strict filter
+		// dropped every one of them and the panels then called the purchase tag broken.
+		const bodies: Array<Record<string, unknown>> = []
+		const realFetch = globalThis.fetch
+		globalThis.fetch = (async (_url: string, init: { body: string }) => ({
+			ok: true,
+			async json() { bodies.push(JSON.parse(init.body)); return { funnelTable: {} } },
+		})) as unknown as typeof fetch
+		try {
+			const client = createGa4Client('123', { client_email: 'x', private_key: 'y' } as never, { hostnames: ['h.example'] })
+			await client.runReport({ metrics: [{ name: 'eventCount' }], dateRanges: [{ startDate: 'a', endDate: 'b' }] }).catch(() => null)
+			await client.runFunnelReport([{ name: 'A', eventNames: ['page_view'] }, { name: 'B', eventNames: ['purchase'] }], { startDate: 'a', endDate: 'b' }).catch(() => null)
+		} finally {
+			globalThis.fetch = realFetch
+		}
+		expect(bodies[0]?.dimensionFilter).toEqual({
+			orGroup: {
+				expressions: [
+					{ filter: { fieldName: 'hostName', inListFilter: { values: ['h.example'] } } },
+					{
+						andGroup: {
+							expressions: [
+								{ filter: { fieldName: 'hostName', stringFilter: { matchType: 'EXACT', value: '(not set)' } } },
+								{ filter: { fieldName: 'eventName', inListFilter: { values: ['purchase'] } } },
+							],
+						},
+					},
+				],
+			},
+		})
+		// The closed funnel keeps the strict host filter: a server-sent hit has no session to join.
+		expect(bodies[1]?.dimensionFilter).toEqual({ filter: { fieldName: 'hostName', inListFilter: { values: ['h.example'] } } })
 	})
 
 	it('sends no dimensionFilter at all when no hostnames are configured', async () => {

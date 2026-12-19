@@ -28,6 +28,18 @@ export interface Ga4Config {
 	 * Omit entirely to accept every hostname, which is the old behaviour.
 	 */
 	hostnames?: readonly string[]
+	/**
+	 * Events this site sends from its server (Measurement Protocol) rather than the browser.
+	 * Their hits carry no hostname, so they are kept when `hostnames` filters everything else.
+	 * Defaults to `['purchase']`; `[]` keeps the strict filter.
+	 */
+	serverSentEvents?: readonly string[]
+	/**
+	 * True once the site's server-sent purchase carries the visitor's browser GA client id (and
+	 * ideally session id). Until then a server-sent purchase cannot join the visitor's session, so
+	 * the journey funnel's Purchased step reads low and the panel says so.
+	 */
+	purchaseJoinsSession?: boolean
 }
 
 /** Vercel Web Analytics connection for one site. */
@@ -94,8 +106,30 @@ export interface OrdersConfig {
 	 * quietly wrong forever in a ratio.
 	 */
 	totalInMinorUnits?: boolean
-	/** ISO 4217 code for `totalField`, e.g. `USD`. Used for formatting only. */
+	/**
+	 * ISO 4217 code revenue is reported in, e.g. `USD`. Used for formatting, and — when
+	 * `currencyField` is named — to keep orders paid in another currency out of revenue.
+	 */
 	currency?: string
+	/**
+	 * Path, inside one entry of `typefacesField`, to the typeface reference. Defaults to `typeface`,
+	 * the shape all three foundries use (`{ typeface: ref, fonts[], licence tiers }`). Set to null
+	 * when `typefacesField` is a plain array of references.
+	 */
+	typefaceRefPath?: string | null
+	/**
+	 * Field holding tax INCLUDED in `totalField`, same units. Netted out of revenue when named, so
+	 * revenue is what the foundry keeps rather than what a government collects.
+	 */
+	taxField?: string
+	/** Field holding the amount refunded on the order, same units. Netted out of revenue when named. */
+	refundedField?: string
+	/**
+	 * Field holding each order's ISO 4217 currency code. When named, orders whose currency differs
+	 * from `currency` are counted as orders but kept out of revenue, rather than summed as if every
+	 * currency were the same.
+	 */
+	currencyField?: string
 	/**
 	 * Licence tier fields on each typeface entry of an order, mapped to the licence type they mean.
 	 *
@@ -252,12 +286,16 @@ export function validateSiteConfig(config: Partial<SiteAnalyticsConfig> | undefi
 	// a leak through them would be silent: PII read as a status becomes "(no status)" and PII read
 	// as a total becomes null, so it never surfaces in a panel to be noticed.
 	const FIELD_PATH = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/
-	const PII_HINTS = ['email', 'name', 'phone', 'address', 'postcode', 'postal', 'zip', 'customer', 'billing']
+	const PII_HINTS = ['email', 'name', 'phone', 'address', 'postcode', 'postal', 'zip', 'customer', 'billing', 'company', 'licensee', 'paymentintent', 'clientid', 'sessionid', 'analytics']
 
 	const fieldSlots: Array<[string, string | null | undefined]> = [
 		['orders.statusField', config.orders?.statusField],
 		['orders.totalField', config.orders?.totalField],
 		['orders.typefacesField', config.orders?.typefacesField],
+		['orders.typefaceRefPath', config.orders?.typefaceRefPath],
+		['orders.taxField', config.orders?.taxField],
+		['orders.refundedField', config.orders?.refundedField],
+		['orders.currencyField', config.orders?.currencyField],
 	]
 
 	for (const name of Object.keys(config.orders?.licenceFields ?? {})) {
@@ -308,6 +346,13 @@ export function validateSiteConfig(config: Partial<SiteAnalyticsConfig> | undefi
 		if (/^https?:\/\//.test(host) || host.includes('/')) {
 			problems.push({ field: 'ga4.hostnames', message: `Must be a bare hostname, not a URL: ${host}` })
 		}
+	}
+
+	if (config.orders?.currencyField && !config.orders.currency) {
+		problems.push({ field: 'orders.currency', message: 'Required when currencyField is set — it names the currency revenue is reported in' })
+	}
+	if ((config.orders?.taxField || config.orders?.refundedField) && !config.orders?.totalField) {
+		problems.push({ field: 'orders.totalField', message: 'taxField and refundedField net out of totalField, which is not set' })
 	}
 
 	if (config.orders?.countedStatuses && config.orders.countedStatuses.length === 0) {
