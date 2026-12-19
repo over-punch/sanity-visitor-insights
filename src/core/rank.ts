@@ -70,6 +70,9 @@ export function weeklyRank(series: readonly DailyValue[]): WeeklyRank | null {
 	// Ties share the better rank: two equal-best weeks are both "1st", which is what a reader
 	// means by best. Counting strictly-greater weeks gives that for free.
 	const better = comparable.filter((w) => w > latest).length
+	// A week of nothing among weeks of nothing is not the "best" of anything. It tied with every
+	// other week at zero and read as a triumph on a site with no orders.
+	if (latest === 0 && better === 0) return null
 
 	return { rank: better + 1, of: comparable.length, value: latest }
 }

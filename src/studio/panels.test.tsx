@@ -5412,3 +5412,38 @@ describe('locale and dates', () => {
 		expect(describeTimezone('UTC')).toBe('UTC')
 	})
 })
+
+describe('dataviz consistency', () => {
+	it('keeps a segment in one colour on every funnel rung', async () => {
+		const { FunnelChart } = await import('./Figure')
+		const html = render(<FunnelChart measurement="sequence" stages={[
+			{ key: 'a', label: 'Landed', value: 100, conversionFromPrevious: null, segments: [{ key: 'desktop', label: 'Desktop', value: 60 }, { key: 'mobile', label: 'Mobile', value: 40 }] },
+			// Desktop missing on this rung: mobile must not take desktop's colour.
+			{ key: 'b', label: 'Bought', value: 10, conversionFromPrevious: 0.1, segments: [{ key: 'mobile', label: 'Mobile', value: 10 }] },
+		] as never} />)
+		const colours = [...html.matchAll(/width:(\d+)%;background:([^;"]+);height:100%/g)].map((m) => m[2])
+		expect(colours).toHaveLength(3)
+		expect(colours[2]).toBe(colours[1])
+		expect(colours[2]).not.toBe(colours[0])
+	})
+
+	it('gives revenue its currency and judges it by the orders behind it', async () => {
+		const { Delta } = await import('./Figure')
+		const html = render(<Delta current={910} previous={640} unit="money" currency="USD" previousBasis={5} />)
+		expect(html).toContain('US$640')
+		expect(html).toContain('too few to rate')
+		expect(html).not.toContain('%')
+	})
+
+	it('scales the estimate plot by its dots, not a thin interval', async () => {
+		const { EstimateDotPlot } = await import('./Figure')
+		const html = render(<EstimateDotPlot
+			estimates={[{ basis: 'orders', rate: 0.5, observed: 5, actual: 10, note: '' }] as never}
+			labelFor={() => 'Orders'}
+			intervalFor={() => ({ low: 0.2, high: 3 })}
+		/>)
+		// The dot sits near the middle of a 0–105% axis, not squeezed into a 0–300% one.
+		expect(html).toMatch(/left:47\.6\d*%/)
+		expect(html).toContain('runs off the right edge')
+	})
+})

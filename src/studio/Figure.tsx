@@ -155,7 +155,15 @@ export interface DeltaProps {
 	 */
 	riseIsGood?: boolean
 	/** Render as a percentage-point change rather than a percentage change of a percentage. */
-	unit?: 'count' | 'percent'
+	unit?: 'count' | 'percent' | 'money'
+	/** Currency for a `money` delta's baseline, so it reads "from US$640" rather than "from 640". */
+	currency?: string | null
+	/**
+	 * The count the value is built from, when that is not the value itself — the previous period's
+	 * orders for a revenue delta. The too-few-to-rate floor is applied to this: revenue of 640 from
+	 * five orders is five orders' worth of evidence, not 640.
+	 */
+	previousBasis?: number | null
 }
 
 /**
@@ -183,7 +191,7 @@ export interface DeltaProps {
  */
 export const MIN_DELTA_BASE = 25
 
-export function Delta({ current, previous, riseIsGood = true, unit = 'count' }: DeltaProps): React.ReactElement | null {
+export function Delta({ current, previous, riseIsGood = true, unit = 'count', currency = null, previousBasis }: DeltaProps): React.ReactElement | null {
 	// isFinite, not a null check. An older API route sends undefined for a field it does not know
 	// about, and a NaN can reach here from a division the server got wrong — both pass `!== null`
 	// and render "NaN%" beside a confident arrow.
@@ -208,7 +216,7 @@ export function Delta({ current, previous, riseIsGood = true, unit = 'count' }: 
 		// with no arrow either, it read as an ABSENT comparison rather than a measured flat one.
 		return (
 			<span style={deltaStyle()}>
-				no change<span style={baselineStyle}> from {unit === 'percent' ? `${before.toFixed(1)}%` : formatCount(before)}</span>
+				no change<span style={baselineStyle}> from {unit === 'percent' ? `${before.toFixed(1)}%` : unit === 'money' ? formatMoney(before, currency) : formatCount(before)}</span>
 			</span>
 		)
 	}
@@ -221,14 +229,15 @@ export function Delta({ current, previous, riseIsGood = true, unit = 'count' }: 
 
 	// The baseline is formatted in the figure's own unit. Reading "Previous period: 43" under a
 	// 43.2% consent rate is the same defect MetricFigure's `unit` was added to fix.
-	const baseline = unit === 'percent' ? `${before.toFixed(1)}%` : formatCount(before)
+	const baseline = unit === 'percent' ? `${before.toFixed(1)}%` : unit === 'money' ? formatMoney(before, currency) : formatCount(before)
 
 	// Too small a baseline for a ratio to mean anything — see MIN_DELTA_BASE. Placed AFTER the
 	// zero-baseline case, which has its own wording: a first-ever order is "new", not "was 0".
 	// The DIRECTION stays, and stays true; only the percentage is withheld, because at these counts
 	// the percentage is the part that misleads. Counts only — a percentage-point move on a rate
 	// carries its own denominator, which this component cannot see.
-	const tooFewToRate = change !== null && unit !== 'percent' && Math.abs(before) < MIN_DELTA_BASE
+	const evidence = previousBasis !== undefined && previousBasis !== null && Number.isFinite(previousBasis) ? previousBasis : before
+	const tooFewToRate = change !== null && unit !== 'percent' && Math.abs(evidence) < MIN_DELTA_BASE
 
 	const magnitude = change === null
 		? (rising ? 'new' : 'gone')
@@ -864,6 +873,8 @@ export function FunnelChart({ stages, measurement }: FunnelChartProps): React.Re
 	const refs = useRef<Array<HTMLDivElement | null>>([])
 
 	const entry = stages[0]?.value ?? 0
+	/** Segment keys in legend order; a segment's colour is its place here, on every rung. */
+	const keyOrder = segmentKeys(stages).map((segment) => segment.key)
 	if (stages.length === 0) return null
 
 	const onKeyDown = (event: React.KeyboardEvent, index: number) => {
@@ -987,12 +998,15 @@ export function FunnelChart({ stages, measurement }: FunnelChartProps): React.Re
 											{/* The split subdivides the bar; it never changes its length. The rung's
 											    width stays its share of entry, so the funnel's scale is untouched and
 											    the segments read as portions of a total that is still anchored. */}
-											{(stage.segments ?? []).map((segment, segmentIndex) => (
+											{(stage.segments ?? []).map((segment) => (
 												<div
 													key={segment.key}
 													style={{
 														width: `${segmentShare(segment.value, stage.value) * 100}%`,
-														background: segmentColour(segmentIndex),
+														// By key, not by position in this rung. A rung missing a segment
+														// shifted every later colour, so "tablet" on one rung wore
+														// "mobile"'s colour on the next.
+														background: segmentColour(Math.max(0, keyOrder.indexOf(segment.key))),
 														height: '100%',
 													}}
 												/>
@@ -1588,7 +1602,11 @@ export function EstimateDotPlot<E extends EstimateForPlot>({
 	const intervals = estimates.map((e) => intervalFor(e))
 	// Opens past 1 when anything exceeds it, so an over-count is visible rather than pinned to the
 	// right edge reading as "perfect".
-	const top = Math.max(1, ...estimates.map((e) => e.rate), ...intervals.map((i) => i.high))
+	//
+	// Scaled by the DOTS, not the intervals. One thin sample's interval reaching 300% rescaled the
+	// whole plot, squeezing every well-measured dot into the left third. An interval that runs past
+	// the edge is cut there and said so in words.
+	const top = Math.max(1, ...estimates.map((e) => e.rate)) * 1.05
 	const pct = (v: number) => `${(Math.max(0, Math.min(1, v / top))) * 100}%`
 
 	return (
@@ -1619,6 +1637,7 @@ export function EstimateDotPlot<E extends EstimateForPlot>({
 							{/* Said in words as well as drawn, because the bar is aria-hidden and because
 							    "this one is too thin to lean on" is the conclusion, not the picture. */}
 							{wide && ' — too small a sample to lean on'}
+							{interval.high > top && ' (its range runs off the right edge)'}
 							{/* EACH ESTIMATE'S OWN BIAS, which was written, required by this component's
 							    props type, and rendered nowhere.
 							

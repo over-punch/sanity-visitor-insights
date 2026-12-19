@@ -39,6 +39,9 @@ import type {
 } from '../reportData'
 import { ok, partial, unavailable, type MetricValue } from '../types'
 
+/** Days with fewer pageviews than this do not set the coverage row's scale: their ratio is noise. */
+const MIN_COVERAGE_DAY_PAGEVIEWS = 20
+
 /**
  * Sortable value for a metric, or null when there is nothing to sort on.
  *
@@ -224,7 +227,15 @@ export function OverviewPanel({ data, previous, onBrush }: {
 								unit="money"
 								currency={data.currency ?? null}
 							/>
-							<Delta current={metricSortValue(data.revenue)} previous={metricSortValue(previous?.revenue)} />
+							{/* Money, with the previous ORDER count as the evidence: a revenue percentage
+							    on five orders is as thin as an order percentage on five orders. */}
+							<Delta
+								current={metricSortValue(data.revenue)}
+								previous={metricSortValue(previous?.revenue)}
+								unit="money"
+								currency={data.currency ?? null}
+								previousBasis={metricSortValue(previous?.orders)}
+							/>
 						</div>
 						{/* The rank, beside the change rather than instead of it.
 						
@@ -469,8 +480,13 @@ export function OverviewPanel({ data, previous, onBrush }: {
 									// seeing", i.e. perfect. One quantity, two opposite policies, one
 									// file: the row drew a double-firing tag as a healthy flat line while
 									// the sentence beside it called the over-count out.
+									//
+									// The top is set by days with enough traffic to mean something. A
+									// day of three pageviews where GA4 saw nine is 300%, and it set the
+									// axis for the whole range, flattening every real day to a sliver.
+									// Such a day still draws; it is clipped at the top of its row.
 									domain: [0, Math.max(1, ...(data.crossSource ?? [])
-										.map((d) => (d.vercelPageviews !== null && d.ga4Pageviews !== null && d.vercelPageviews > 0
+										.map((d) => (d.vercelPageviews !== null && d.ga4Pageviews !== null && d.vercelPageviews >= MIN_COVERAGE_DAY_PAGEVIEWS
 											? d.ga4Pageviews / d.vercelPageviews
 											: 0)))] as [number, number],
 									points: (data.crossSource ?? []).map((d) => ({

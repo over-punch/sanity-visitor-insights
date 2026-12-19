@@ -101,3 +101,11 @@ describe('describeRank', () => {
 		expect(describeRank({ rank: 21, of: 30, value: 1 })).toContain('21st')
 	})
 })
+
+describe('an empty week is not a best week', () => {
+	it('does not rank a zero week that only ties other zero weeks', () => {
+		expect(weeklyRank(weeks([0, 0, 0, 0]))).toBeNull()
+		// Still the lowest when other weeks had orders.
+		expect(weeklyRank(weeks([4, 2, 3, 0]))).toEqual({ rank: 4, of: 4, value: 0 })
+	})
+})
