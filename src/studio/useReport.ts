@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useClient } from 'sanity'
 import { COMPARED_REPORTS, CONTRACT_VERSION, type RangeKey, type ReportEnvelope, type ReportError, type ReportName } from '../types'
+import type { ReportDataMap } from '../reportData'
 
 /** Default path the site mounts the report route at. */
 export const DEFAULT_API_PATH = '/api/visitor-insights'
@@ -203,6 +204,22 @@ export function envelopeProblem(body: unknown, report: ReportName): string | nul
 		return 'The site returned a report in a shape this version of Analytics cannot read.'
 	}
 	return null
+}
+
+/**
+ * Read an envelope's data as the shape its report name promises.
+ *
+ * The one place the wire JSON is trusted as a type. `envelopeProblem` has already checked the
+ * report name matches and data is present; this refuses a non-object so a panel never receives a
+ * string or number it would read `undefined` fields from (and print NaN).
+ *
+ * @param report - the report the envelope was requested as
+ * @param data - the envelope's data
+ * @returns the typed data, or null when it is not an object
+ */
+export function reportDataFor<R extends ReportName>(report: R, data: unknown): ReportDataMap[R] | null {
+	void report
+	return data !== null && typeof data === 'object' ? (data as ReportDataMap[R]) : null
 }
 
 /**

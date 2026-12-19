@@ -88,7 +88,7 @@ export const visitorInsights = definePlugin<VisitorInsightsPluginOptions>((optio
 export default visitorInsights
 
 export { VisitorInsightsTool, type VisitorInsightsToolProps } from './studio/VisitorInsightsTool'
-export { DEFAULT_API_PATH, forgetReports, knownShortfall, useReport, type ReportState, type UseReportOptions } from './studio/useReport'
+export { DEFAULT_API_PATH, forgetReports, knownShortfall, reportDataFor, useReport, type ReportState, type UseReportOptions } from './studio/useReport'
 export { decodeView, encodeView, mergeIntoHash, type ViewState } from './studio/urlState'
 export { MetricFigure, Delta, FunnelChart, NoticeList, SortableTable, formatCount, formatMoney, formatPercent, setDisplayLocale } from './studio/Figure'
 export { ChartData, ProportionChart } from './studio/Figure'

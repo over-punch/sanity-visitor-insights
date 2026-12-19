@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, Button, Card, Container, Flex, Heading, Spinner, Stack, Text } from '@overpunch/sanity-ui-compat'
 import type { RangeKey, ReportName, SourceName, SourceStatus } from '../types'
-import { knownShortfall, useReport, type ReportState } from './useReport'
+import { knownShortfall, reportDataFor, useReport, type ReportState } from './useReport'
 import { decodeView, mergeIntoHash, type ViewState } from './urlState'
 import type { ReportEnvelope } from '../types'
 import { daysBetween, shiftDays } from '../core/ranges'
@@ -599,6 +599,12 @@ export function ReadyReport({
 	diagnostics: ReportState<unknown>
 	onBrush?: (start: string, end: string) => void
 }): React.ReactElement {
+	// Typed once, by the report each tab asked for, instead of cast to `never` at every panel.
+	const health = tabId === 'overview' ? reportDataFor('measurement-health', envelope.data) : null
+	const previousHealth = tabId === 'overview' ? reportDataFor('measurement-health', envelope.comparison?.data) : null
+	const acquisition = tabId === 'acquisition' ? reportDataFor('acquisition', envelope.data) : null
+	const journey = tabId === 'journey' ? reportDataFor('journey', envelope.data) : null
+	const interest = tabId === 'typeface-interest' ? reportDataFor('typeface-interest', envelope.data) : null
 	return (
 				<Stack space={4}>
 					{/*
@@ -649,9 +655,9 @@ export function ReadyReport({
 						<CoverageRibbon ratio={knownShortfall(apiBaseUrl, range, range === 'custom' ? custom : undefined)} />
 					)}
 
-					{tabId === 'overview' && (
+					{tabId === 'overview' && health && (
 						<div style={panelStack}>
-							<OverviewPanel data={envelope.data as never} previous={envelope.comparison?.data as never} onBrush={onBrush} />
+							<OverviewPanel data={health} previous={previousHealth ?? undefined} onBrush={onBrush} />
 							{/* The instrument, on the same page as the figures it qualifies, folded.
 							
 							    The containment bar states one total and the timeline's coverage row states
@@ -662,13 +668,13 @@ export function ReadyReport({
 							<Section
 								title="Can I trust these figures"
 								tone="secondary"
-								subtitle={trustSubtitle(envelope.data as never)}
+								subtitle={trustSubtitle(health)}
 								collapsible
 								defaultOpen={false}
 							>
 								<DataHealthPanel
-									data={envelope.data as never}
-									diagnostics={diagnostics.status === 'ready' ? (diagnostics.envelope.data as never) : undefined}
+									data={health}
+									diagnostics={diagnostics.status === 'ready' ? reportDataFor('diagnostics', diagnostics.envelope.data) ?? undefined : undefined}
 								/>
 								{/* Said, not silently absent. The configuration block rendered only on
 								    `ready`, so an in-flight fetch or a 500 showed nothing at all and the
@@ -682,9 +688,9 @@ export function ReadyReport({
 							</Section>
 						</div>
 					)}
-					{tabId === 'acquisition' && <AcquisitionPanel data={envelope.data as never} previous={envelope.comparison?.data as never} />}
-					{tabId === 'journey' && <JourneyPanel data={envelope.data as never} />}
-					{tabId === 'typeface-interest' && <TypefaceInterestPanel data={envelope.data as never} />}
+					{tabId === 'acquisition' && acquisition && <AcquisitionPanel data={acquisition} previous={reportDataFor('acquisition', envelope.comparison?.data) ?? undefined} />}
+					{tabId === 'journey' && journey && <JourneyPanel data={journey} />}
+					{tabId === 'typeface-interest' && interest && <TypefaceInterestPanel data={interest} />}
 
 					{/* The standing caveats, below the answer. These read the same most days — a
 					    source that is configured but lossy, an event with no cutover date — so at the

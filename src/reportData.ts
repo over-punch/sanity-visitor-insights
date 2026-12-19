@@ -498,3 +498,22 @@ export interface TypefaceInterestData {
 	/** ISO 4217 code for the revenue column, or null when revenue is unavailable. */
 	currency: string | null
 }
+
+// ---------------------------------------------------------------------------
+// Report name to data shape
+// ---------------------------------------------------------------------------
+
+/**
+ * Which data shape each report name carries.
+ *
+ * The Studio cast every envelope to `never` before handing it to a panel, which erased the pairing
+ * between a report name and its shape — a panel could be given another report's data and type-check.
+ * One map, read through `reportDataFor`, keeps that pairing in the types.
+ */
+export interface ReportDataMap {
+	'measurement-health': MeasurementHealthData
+	acquisition: AcquisitionData
+	journey: JourneyData
+	'typeface-interest': TypefaceInterestData
+	diagnostics: DiagnosticReport
+}

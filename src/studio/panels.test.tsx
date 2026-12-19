@@ -5479,3 +5479,12 @@ describe('real headings', () => {
 		expect(render(<Section title="Landing pages">x</Section>)).toMatch(/<h2[^>]*>.*Landing pages/)
 	})
 })
+
+describe('typed report data', () => {
+	it('refuses data that is not an object rather than handing a panel a string', async () => {
+		const { reportDataFor } = await import('./useReport')
+		expect(reportDataFor('journey', 'oops')).toBeNull()
+		expect(reportDataFor('journey', null)).toBeNull()
+		expect(reportDataFor('journey', { steps: [] })).toEqual({ steps: [] })
+	})
+})
