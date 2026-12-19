@@ -5472,3 +5472,10 @@ describe('accessibility structure', () => {
 		expect(html).toContain('Hold Shift to select a span')
 	})
 })
+
+describe('real headings', () => {
+	it('renders section titles as h2 under the tool h1', async () => {
+		const { Section } = await import('./Figure')
+		expect(render(<Section title="Landing pages">x</Section>)).toMatch(/<h2[^>]*>.*Landing pages/)
+	})
+})

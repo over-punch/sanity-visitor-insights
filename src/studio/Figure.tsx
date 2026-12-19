@@ -1425,7 +1425,7 @@ export function Section({
 		<section style={sectionBox}>
 			<div style={sectionHeader}>
 				<Stack space={1}>
-					<Heading size={tone === 'primary' ? 1 : 0} style={tone === 'primary' ? primaryTitle : secondaryTitle}>
+					<Heading as="h2" size={tone === 'primary' ? 1 : 0} style={tone === 'primary' ? primaryTitle : secondaryTitle}>
 						{title}
 					</Heading>
 					{subtitle && <Text size={1} muted>{subtitle}</Text>}
@@ -1466,7 +1466,7 @@ export function SectionTitle({
 }): React.ReactElement {
 	return (
 		<div style={sectionHeader}>
-			<Heading size={tone === 'primary' ? 1 : 0} style={tone === 'primary' ? primaryTitle : secondaryTitle}>
+			<Heading as="h2" size={tone === 'primary' ? 1 : 0} style={tone === 'primary' ? primaryTitle : secondaryTitle}>
 				{title}
 			</Heading>
 		</div>
