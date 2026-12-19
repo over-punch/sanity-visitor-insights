@@ -954,7 +954,11 @@ export function FunnelChart({ stages, measurement }: FunnelChartProps): React.Re
 								refs.current[index] = el
 							}}
 							tabIndex={0}
-							role="listitem"
+							// A group, not a list item. The enclosing <li> is already the list item; a
+							// second role="listitem" inside it made each rung a list item nested in a
+							// list item with no list between, which screen readers count twice.
+							role="group"
+							aria-label={`${stage.label}: ${formatCount(stage.value)}`}
 							style={funnelStage(active)}
 							onMouseEnter={() => setActiveKey(stage.key)}
 							onMouseLeave={() => setActiveKey(null)}
@@ -1434,7 +1438,7 @@ export function Section({
 						aria-controls={bodyId}
 						onClick={() => setOpen((was) => !was)}
 					>
-						{open ? 'Hide' : 'Show'}
+						{open ? `Hide ${title.toLowerCase()}` : `Show ${title.toLowerCase()}`}
 					</button>
 				)}
 			</div>
@@ -2091,7 +2095,21 @@ export function SortableTable<Row>({
 														style={excludeButton}
 														aria-label={`Exclude ${key}`}
 														title={`Exclude ${key} from this table`}
-														onClick={() => setExcluded((current) => new Set(current).add(key))}
+														data-exclude=""
+														onClick={(event) => {
+															// Focus moves to the row that takes this one's place. The
+															// button was removed from under the keyboard, and focus fell
+															// to the document body — the top of the Studio.
+															const body = event.currentTarget.closest('tbody')
+															const buttons = body ? Array.from(body.querySelectorAll<HTMLButtonElement>('button[data-exclude]')) : []
+															const at = buttons.indexOf(event.currentTarget)
+															setExcluded((current) => new Set(current).add(key))
+															requestAnimationFrame(() => {
+																const after = body ? Array.from(body.querySelectorAll<HTMLButtonElement>('button[data-exclude]')) : []
+																const target = after[Math.min(at, after.length - 1)]
+																target?.focus()
+															})
+														}}
 													>
 														×
 													</button>
@@ -2339,7 +2357,12 @@ const firstCell: React.CSSProperties = {
 	gap: 8,
 }
 
-/** The per-row exclude control. Quiet until focused or hovered. */
+/**
+ * The per-row exclude control.
+ *
+ * At 35% opacity and 11px it measured about 2:1 against the row and was smaller than a fingertip;
+ * now it clears 3:1 for a non-text control and is a 24px target (WCAG 2.2 target size).
+ */
 const excludeButton: React.CSSProperties = {
 	appearance: 'none',
 	background: 'transparent',
@@ -2348,8 +2371,10 @@ const excludeButton: React.CSSProperties = {
 	font: 'inherit',
 	fontSize: '1.05em',
 	lineHeight: 1,
-	opacity: 0.35,
-	padding: '0 2px',
+	opacity: 0.7,
+	minWidth: 24,
+	minHeight: 24,
+	padding: '0 4px',
 	cursor: 'pointer',
 	flex: '0 0 auto',
 }

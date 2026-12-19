@@ -5447,3 +5447,28 @@ describe('dataviz consistency', () => {
 		expect(html).toContain('runs off the right edge')
 	})
 })
+
+describe('accessibility structure', () => {
+	it('names each fold button by its section, and keeps funnel rungs out of nested list items', async () => {
+		const { Section, FunnelChart } = await import('./Figure')
+		const section = render(<Section title="Landing pages" collapsible defaultOpen={false}>x</Section>)
+		expect(section).toContain('Show landing pages')
+		const funnel = render(<FunnelChart measurement="sequence" stages={[
+			{ key: 'a', label: 'Landed', value: 100, conversionFromPrevious: null },
+		] as never} />)
+		expect(funnel).not.toContain('role="listitem"')
+		expect(funnel).toContain('aria-label="Landed: 100"')
+	})
+
+	it('describes the timeline as an operable chart, not an image', async () => {
+		const { CrossSourceTimeline } = await import('./CrossSourceTimeline')
+		const html = render(<CrossSourceTimeline
+			series={[{ key: 'v', label: 'Pageviews', source: 'Vercel', complete: true, unit: 'count', points: Array.from({ length: 14 }, (_, i) => ({ date: `2026-08-${String(i + 1).padStart(2, '0')}`, value: 100 + i })) }] as never}
+			currency={null}
+			onBrush={() => undefined}
+		/>)
+		expect(html).not.toContain('role="img"')
+		expect(html).toContain('aria-roledescription="chart"')
+		expect(html).toContain('Hold Shift to select a span')
+	})
+})

@@ -810,14 +810,20 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 					}}
 					style={{ width: '100%', height, display: 'block', cursor: onBrush ? 'col-resize' : 'default' }}
 					tabIndex={0}
-					role="img"
-					// The label carries the SHAPE, not just the subject. It previously said only which
-					// rows existed, which is the chart's title rather than its content — and since
-					// role="img" prunes every descendant, that was the entire chart for a blind
-					// reader. Peaks, dates and the size of the gap are the facts the drawing conveys.
+					// A group, not an image. role="img" told assistive technology there was nothing to
+					// operate inside, on an element that takes arrow keys, Shift-selection and Enter;
+					// screen readers in browse mode then swallowed those keys. The roledescription
+					// keeps it announced as a chart, and the keyboard help is read with it.
+					role="group"
+					aria-roledescription="chart"
+					// The label carries the SHAPE, not just the subject: peaks, dates and the size of
+					// the gap are the facts the drawing conveys.
 					aria-label={summary}
+					aria-describedby={onBrush ? `${instanceId}-keys` : undefined}
 					onFocus={() => setHoverIndex((current) => current ?? dates.length - 1)}
-					onBlur={() => setHoverIndex(null)}
+					// Leaving the chart abandons a half-made selection, so the next Shift+arrow starts
+					// a fresh one rather than extending from a day the reader has forgotten.
+					onBlur={() => { setHoverIndex(null); setBrushAnchor(null) }}
 					onKeyDown={(event) => {
 						// The chart this replaced had arrow-key day stepping and this one did not, so
 						// the newer, more prominent chart regressed against the older one.
@@ -827,17 +833,21 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 						if (event.key === 'ArrowLeft') next = Math.max(current - 1, 0)
 						if (event.key === 'Home') next = 0
 						if (event.key === 'End') next = dates.length - 1
-						if (event.key === 'Escape') { setHoverIndex(null); setBrushed(null); return }
+						if (event.key === 'Escape') { setHoverIndex(null); setBrushed(null); setBrushAnchor(null); return }
 						if (event.key === 'Enter' && brushed && onBrush) {
 							event.preventDefault()
 							commit(brushed[0], brushed[1])
 							setBrushed(null)
+							setBrushAnchor(null)
 							return
 						}
 						if (next === null) return
 						event.preventDefault()
 						setSteppedByKeyboard(true)
 						setHoverIndex(next)
+						// A plain arrow ends any selection. The anchor used to survive it, so a later
+						// Shift+arrow extended from a day chosen several steps earlier.
+						if (!event.shiftKey && brushAnchor !== null) { setBrushAnchor(null); setBrushed(null) }
 						// Shift extends a selection, so the brush is reachable without a pointer —
 						// which matters more here than usual, since this is the tool's one
 						// cross-filter and the pane is often narrow.
@@ -1292,6 +1302,12 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 					/>
 				)}
 			</div>
+
+			{onBrush && (
+				<span id={`${instanceId}-keys`} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+					Left and right arrows step through the days. Hold Shift to select a span, then press Enter to show only those days. Escape clears.
+				</span>
+			)}
 
 			{/* The readout. Every series at the hovered date, so the co-movement question is answered
 			    in numbers as well as in shape. */}

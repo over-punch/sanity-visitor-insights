@@ -354,7 +354,7 @@ function RangeSelector({
 					aria-expanded={pickerOpen}
 					onClick={() => setPickerOpen((open) => !open)}
 				>
-					{value === 'custom' ? `${custom.start} to ${custom.end}` : 'Custom…'}
+					{value === 'custom' ? `${formatFullDate(custom.start)} to ${formatFullDate(custom.end)}` : 'Custom…'}
 				</button>
 			</div>
 
