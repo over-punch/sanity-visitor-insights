@@ -17,6 +17,14 @@ import { describe, expect, it } from 'vitest'
 
 const SRC = resolve(__dirname)
 
+/** Every way a module can name another: `from '…'`, `import '…'` and `import('…')`. */
+const IMPORT_PATTERN = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.[^'"]+)['"]/g
+
+/** Every bare (package) specifier a module imports, in either quote style. */
+function packageImports(source: string): string[] {
+	return [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^.'"][^'"]*)['"]/g)].map((m) => m[1] as string)
+}
+
 /** Resolve a relative import specifier to a file on disk, trying the usual extensions. */
 function resolveImport(fromFile: string, specifier: string): string | null {
 	const base = resolve(dirname(fromFile), specifier)
@@ -49,7 +57,10 @@ function reachableFrom(entry: string): Set<string> {
 		seen.add(file)
 
 		const source = readFileSync(file, 'utf8')
-		const specifiers = [...source.matchAll(/from\s+'(\.[^']+)'/g)].map((m) => m[1])
+		// Static imports, re-exports, side-effect imports and dynamic import(), in either quote style.
+		// The first version matched only `from '…'`, so `import './x'`, `import("./x")` and
+		// double-quoted specifiers walked straight past it.
+		const specifiers = [...source.matchAll(IMPORT_PATTERN)].map((m) => m[1])
 
 		for (const specifier of specifiers) {
 			if (!specifier) continue
@@ -79,15 +90,25 @@ describe('client/server boundary', () => {
 		}
 	})
 
-	it('keeps the server entry free of React and @sanity/ui', () => {
-		// The reverse direction matters less for safety but keeps the server bundle small and
-		// importable from a plain Node API route without a React runtime present.
-		const reachable = reachableFrom(join(SRC, 'server.ts'))
+	for (const entry of ['server.ts', 'studioAuth.ts']) {
+		it(`keeps the ${entry} entry free of React, Sanity Studio and the UI kit`, () => {
+			// The Studio peers are optional for a Node consumer, so the server entries must not need
+			// them at all — not just React and @sanity/ui, but `sanity`, the compat shim and d3.
+			const reachable = reachableFrom(join(SRC, entry))
 
-		for (const file of reachable) {
-			const source = readFileSync(file, 'utf8')
-			expect(source, `${file} imports React`).not.toMatch(/from 'react'/)
-			expect(source, `${file} imports @sanity/ui`).not.toContain("from '@sanity/ui'")
-		}
+			for (const file of reachable) {
+				const imports = packageImports(readFileSync(file, 'utf8'))
+				const studioOnly = imports.filter((name) =>
+					name === 'react' || name.startsWith('react/') || name === 'sanity' || name.startsWith('@sanity/')
+					|| name.startsWith('@overpunch/sanity-ui-compat') || name.startsWith('d3-'))
+				expect(studioOnly, `${file} imports Studio-only packages`).toEqual([])
+			}
+		})
+	}
+
+	it('sees dynamic and side-effect imports', () => {
+		const sample = `import './a'\nconst b = await import("./b")\nexport * from './c'\nimport x from "react"`
+		expect([...sample.matchAll(IMPORT_PATTERN)].map((m) => m[1])).toEqual(['./a', './b', './c'])
+		expect(packageImports(sample)).toEqual(['react'])
 	})
 })
