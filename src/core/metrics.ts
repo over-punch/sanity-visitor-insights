@@ -46,7 +46,7 @@ export function metricOr(metric: MetricValue | undefined, detail: string): Metri
 // Phrased for the reader, who does not deploy anything. The action belongs to whoever maintains
 // the site, and naming it as theirs rather than issuing it as an instruction is the difference
 // between information and a task nobody in the room can do.
-export const OLDER_ROUTE = 'This site\u2019s analytics route is older than this figure — it will appear after the site is next deployed.'
+export const OLDER_ROUTE = 'Your website is running an older version of Analytics than this Studio.'
 
 /**
  * A usable number, or null.

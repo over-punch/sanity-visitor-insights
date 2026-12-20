@@ -1438,8 +1438,8 @@ describe('Overview survives an older API route', () => {
 		// The ones it does not degrade to a dash that says why, rather than to a zero or a NaN.
 		// Its own reason, not `not_applicable` — which paired "Does not apply to this site" with
 		// "redeploy the site to see it", two contradictory sentences about one dash.
-		expect(html).toContain('older than this figure')
-		expect(html).toContain('Not available from this site yet')
+		expect(html).toContain('older version of Analytics than this Studio')
+		expect(html).toContain('Appears after the website is next updated')
 		expect(html).not.toContain('Does not apply to this site')
 		expect(html).not.toContain('NaN')
 		expect(html).not.toContain('undefined')
@@ -1964,7 +1964,7 @@ describe('every tab renders its own panel', () => {
 			.toContain('Changes are against')
 		// Journey draws no delta — but it must still draw its panel, which is exactly what the
 		// nesting bug got wrong.
-		const journey = render(<ReadyReport envelope={withComparison as never} tabId="journey" {...props} />)
+		const journey = render(<ReadyReport envelope={{ ...withComparison, ...envelope('journey'), comparison: withComparison.comparison } as never} tabId="journey" {...props} />)
 		expect(journey).not.toContain('Changes are against')
 		expect(journey).toContain('Each step counted separately')
 	})
@@ -3725,7 +3725,7 @@ describe('the words a reader actually meets', () => {
 
 	it('does not say a figure does not apply, which sounds like someone chose that', () => {
 		const html = render(<MetricFigure metric={unavailable('not_applicable') as never} label="Average order" />)
-		expect(html).toContain('Nothing here to work this out from')
+		expect(html).toContain('Not recorded on this site')
 		expect(html).not.toContain('Does not apply')
 	})
 })

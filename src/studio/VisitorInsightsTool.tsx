@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, Button, Card, Container, Flex, Heading, Spinner, Stack, Text } from '@overpunch/sanity-ui-compat'
 import type { RangeKey, ReportName, SourceName, SourceStatus } from '../types'
-import { knownShortfall, reportDataFor, useReport, type ReportState } from './useReport'
+import { contractSkew, envelopeFor, knownShortfall, reportDataFor, useReport, type ReportState } from './useReport'
 import { decodeView, mergeIntoHash, type ViewState } from './urlState'
 import type { ReportEnvelope } from '../types'
 import { daysBetween, shiftDays } from '../core/ranges'
@@ -605,6 +605,12 @@ export function ReadyReport({
 	const acquisition = tabId === 'acquisition' ? reportDataFor('acquisition', envelope.data) : null
 	const journey = tabId === 'journey' ? reportDataFor('journey', envelope.data) : null
 	const interest = tabId === 'typeface-interest' ? reportDataFor('typeface-interest', envelope.data) : null
+	// Never one report's data on another report's tab. ReportPanel already refuses a mismatched
+	// envelope; this keeps the pure component safe for any other caller.
+	const expected = PANELS.find((panel) => panel.id === tabId)?.report
+	if (expected && envelope.report && envelope.report !== expected) {
+		return <Text size={1} muted>Loading…</Text>
+	}
 	return (
 				<Stack space={4}>
 					{/*
@@ -799,6 +805,10 @@ function ReportPanel({
 	onBrush?: (start: string, end: string) => void
 }): React.ReactElement {
 	const { state, reload } = useReport<unknown>({ apiBaseUrl, apiPath, report, range, custom, compare })
+	// The answer this tab may draw: never the previous tab's, which the state still holds for one
+	// render after a switch.
+	const shown = envelopeFor(state, report)
+	const skew = shown ? contractSkew(shown) : null
 	useEffect(() => {
 		if (state.status === 'ready') onUsable?.(true)
 		else if (state.status === 'error') onUsable?.(false)
@@ -819,9 +829,9 @@ function ReportPanel({
 	// Announced to screen readers when figures change, so a range switch is perceivable without
 	// re-navigating the whole panel.
 	const liveMessage =
-		state.status === 'loading'
+		state.status === 'loading' || (state.status === 'ready' && !shown)
 			? 'Loading report'
-			: state.status === 'ready'
+			: shown
 				? `${PANELS.find((p) => p.id === tabId)?.label ?? tabId} updated for ${range === 'custom' ? `${custom.start} to ${custom.end}` : `the selected ${range}`}`
 				: state.status === 'error'
 					? state.disabled
@@ -835,7 +845,7 @@ function ReportPanel({
 				{liveMessage}
 			</Box>
 
-			{state.status === 'ready' && state.stale && (
+			{shown && state.status === 'ready' && state.stale && (
 				// A quiet marker, and nothing else. The panel used to render at 0.55 opacity while
 				// stale — but every cache hit and every range change sets that flag, so the dominant
 				// felt state of the tool was "slightly unreadable", and muted text at 55% is under
@@ -843,7 +853,7 @@ function ReportPanel({
 				<Text size={0} muted>Updating…</Text>
 			)}
 
-			{state.status === 'loading' && (
+			{(state.status === 'loading' || (state.status === 'ready' && !shown)) && (
 				<Flex align="center" gap={3} padding={4}>
 					<Spinner muted />
 					<Text size={1} muted>Loading…</Text>
@@ -874,15 +884,28 @@ function ReportPanel({
 				</Card>
 			)}
 
-			{state.status === 'ready' && state.newerContract && (
-				<Text size={0} muted>
-					The site&rsquo;s Analytics is newer than this Studio&rsquo;s, so some figures may not show. Updating the Studio plugin fixes this.
-				</Text>
+			{shown && skew === 'older' && (
+				// One plain sentence, once per tab, instead of a dash per figure with no reason given.
+				<Card padding={3} radius={2} tone="caution" border>
+					<Text size={1}>
+						Your website is running an older version of Analytics than this Studio, so a few figures
+						will only appear after the website is next updated. Everything shown is correct. Please let
+						your web developer know.
+					</Text>
+				</Card>
+			)}
+			{shown && skew === 'newer' && (
+				<Card padding={3} radius={2} tone="caution" border>
+					<Text size={1}>
+						This Studio is running an older version of Analytics than your website, so a few figures may
+						not show until the Studio is updated. Please let your web developer know.
+					</Text>
+				</Card>
 			)}
 
-			{state.status === 'ready' && (
+			{shown && state.status === 'ready' && (
 				<ReadyReport
-					envelope={state.envelope}
+					envelope={shown}
 					tabId={tabId}
 					apiBaseUrl={apiBaseUrl}
 					range={range}
@@ -926,10 +949,10 @@ const COMPARED_TABS = ['overview', 'acquisition']
  * happened twice, and both times the reader lost four working panels to fix one.
  */
 class PanelBoundary extends React.Component<
-	{ children: React.ReactNode; resetKey: string },
+	{ children: React.ReactNode; resetKey: string; label?: string },
 	{ error: Error | null; shownFor: string }
 > {
-	constructor(props: { children: React.ReactNode; resetKey: string }) {
+	constructor(props: { children: React.ReactNode; resetKey: string; label?: string }) {
 		super(props)
 		this.state = { error: null, shownFor: props.resetKey }
 	}
@@ -939,15 +962,12 @@ class PanelBoundary extends React.Component<
 	}
 
 	/**
-	 * Clear a caught error when the tab changes, WITHOUT remounting the subtree.
+	 * Clear a caught error when the tab, report or range changes, WITHOUT remounting the subtree.
 	 *
 	 * This boundary used to be keyed on the active tab, which cleared the error by throwing the
 	 * whole subtree away — and with it every table's sort, filter and exclusions, and `useReport`'s
-	 * state, which resets to `idle` and refetches. So the natural exploratory loop — sort
-	 * Acquisition by engagement, check Journey, come back — always cost the reader their work, on a
-	 * component that invests real care in preserving exactly that state across a RANGE change.
-	 *
-	 * A reset key does the one thing the mount key was there for and nothing else.
+	 * state, which resets to `idle` and refetches. A reset key does the one thing the mount key was
+	 * there for and nothing else.
 	 */
 	static getDerivedStateFromProps(
 		props: { resetKey: string },
@@ -957,30 +977,36 @@ class PanelBoundary extends React.Component<
 		return null
 	}
 
+	/** Logs the failure for whoever reads the browser console; staff see the card instead. */
 	componentDidCatch(error: Error) {
 		console.error('Analytics: panel render failed:', error.message)
 	}
 
+	/** The panel, or a card that says in staff words what happened and what to do. */
 	render() {
 		if (!this.state.error) return this.props.children
+		const name = this.props.label ?? 'This tab'
 		return (
-			<Card padding={4} radius={2} tone="critical" border>
-				<Stack space={3}>
-					<Text size={1} weight="medium">This panel could not be drawn</Text>
-					<Text size={1}>
-						The other panels are unaffected. This usually means the site&rsquo;s API route is a
-						different version from this Studio — redeploying the site normally clears it.
-					</Text>
-					<Text size={0} muted>{this.state.error.message}</Text>
-					{/* No retry button. The crash class this catches is a version-skew field access,
-					    which is deterministic: clearing the error re-renders the identical subtree
-					    against the identical cached envelope and throws again immediately. The
-					    previous button called setActivePanel with the value it already had, so React
-					    bailed out and nothing refetched — it did nothing twice over. Switching tabs
-					    resets the boundary, which is the honest escape. */}
-					<Text size={0} muted>Switch tabs and back, or redeploy the site, to clear this.</Text>
-				</Stack>
-			</Card>
+			// role="alert": the live region that said "Loading report" lives inside the panel this card
+			// replaces, so without it a screen reader went on announcing a load that never finished.
+			<div role="alert">
+				<Card padding={4} radius={2} tone="caution" border>
+					<Stack space={3}>
+						<Text size={1} weight="medium">{name} can&rsquo;t be shown right now</Text>
+						<Text size={1}>
+							The other tabs still work. If this keeps happening, send a screenshot of this message to
+							your web developer.
+						</Text>
+						{/* The technical message is for the developer, folded. It used to be printed to
+						    staff, followed by advice — switch tabs and back, redeploy the site — that does
+						    not fix a version difference. */}
+						<details>
+							<summary style={{ cursor: 'pointer', fontSize: 13 }}>Technical details</summary>
+							<Text size={0} muted>{this.state.error.message}</Text>
+						</details>
+					</Stack>
+				</Card>
+			</div>
 		)
 	}
 }
@@ -1201,7 +1227,10 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 						{/* Keyed on the tab, so a throw on one panel does not render the error card for
 						    every other. Without the key the boundary held `error` forever and its own
 						    copy — "The other panels are unaffected" — became false. */}
-						<PanelBoundary resetKey={`${activePanel}|${range}|${custom.start}|${custom.end}`}>
+						<PanelBoundary
+							resetKey={`${activePanel}|${active?.report ?? ''}|${range}|${custom.start}|${custom.end}|${compare}`}
+							label={active?.label}
+						>
 							<ReportPanel
 								tabId={active?.id ?? 'overview'}
 								report={active?.report ?? 'measurement-health'}

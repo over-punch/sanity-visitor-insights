@@ -143,6 +143,13 @@ this package proves no customer field is ever projected.
 npm install @overpunch/sanity-visitor-insights
 ```
 
+**Upgrade order: the website first, then the Studio.** The site's API route and the Studio plugin
+are two installs of this package that deploy separately. Update the package on the website and
+deploy it, then update and deploy the Studio. A Studio that is newer than the website still works:
+figures the older route does not send show as "Appears after the website is next updated", and each
+tab says once that the website is on an older version. Redeploying the website without updating its
+package changes nothing.
+
 ### 1. Studio
 
 ```ts
@@ -366,8 +373,9 @@ src/
   studio/           Browser only — the tool, panels and figure renderers
 ```
 
-The envelope carries `contractVersion`. A Studio that receives a newer contract than it knows says
-so, because the Studio and the site route deploy separately.
+The envelope carries `contractVersion` (absent before 0.81.0). The Studio compares it with its own
+and says, in one plain sentence per tab, when the website is on an older version or the Studio is,
+because the two deploy separately. A tab only ever draws the answer to its own report.
 
 `core/` and `reportData.ts` are shared. Nothing in `studio/` may import from `server/`, which is
 what the split export subpaths and the boundary test enforce together.

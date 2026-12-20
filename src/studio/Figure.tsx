@@ -14,6 +14,7 @@ import { Badge, Box, Card, Flex, Heading, Stack, Text, Tooltip } from '@overpunc
 import { COMPARISON_TEXT, SERIES, mark } from './palette'
 import type { MetricValue, UnavailableReason } from '../types'
 import { valueOrNull } from '../types'
+import { metricOr, OLDER_ROUTE } from '../core/metrics'
 import { SPACE, visuallyHidden } from './layout'
 import { formatCount, formatMoney, formatPercent, displayLocale, formatDay } from './format'
 import { SortableTable, columnIsEmpty, type SortColumn, type SortableTableProps } from './SortableTable'
@@ -51,15 +52,16 @@ const REASON_TEXT: Record<UnavailableReason, string> = {
 	// happened is that too few people did the thing for Google to report it.
 	suppressed: 'Google hid it: too few people',
 	outage: 'Not recorded during part of this period',
-	source_error: 'Source did not respond',
+	// Says what happened in the reader's terms. The detail beside it names the source.
+	source_error: 'Did not answer this time',
 	// "Does not apply" reads as a choice someone made. It is not — there is simply nothing here to
 	// compute it from.
-	not_applicable: 'Nothing here to work this out from',
+	not_applicable: 'Not recorded on this site',
 	// Its own reason, because it was borrowing not_applicable — so a figure that is temporarily
 	// missing rendered "Does not apply to this site. This site's API route predates this figure."
 	// Two flatly contradictory sentences, and a hurried reader takes the first: this foundry has no
 	// revenue. That is the mistake the top of this file exists to forbid, one layer up.
-	route_outdated: 'Not available from this site yet',
+	route_outdated: 'Appears after the website is next updated',
 }
 
 
@@ -326,7 +328,12 @@ const hoverEvent: React.CSSProperties = { fontSize: 11, opacity: 0.8, borderTop:
 
 
 export interface MetricFigureProps {
-	metric: MetricValue
+	/**
+	 * The figure. Optional because the website's report route and this Studio update separately:
+	 * a field added since the website was last updated arrives as undefined, and reading `.status`
+	 * on it took the whole panel down.
+	 */
+	metric: MetricValue | undefined
 	/** Accessible label describing what this number counts. */
 	label: string
 	size?: number
@@ -371,7 +378,12 @@ function partialBadge(metric: { coveredFrom?: string }): string {
  * Render a metric value, handling the absent case visibly.
  * Screen readers get the reason text rather than an unexplained dash.
  */
-export function MetricFigure({ metric, label, size = 4, unit = 'count', currency = null }: MetricFigureProps): React.ReactElement {
+export function MetricFigure({ metric: given, label, size = 4, unit = 'count', currency = null }: MetricFigureProps): React.ReactElement {
+	// A figure the website did not send is one it is too old to send, never a zero.
+	const metric: MetricValue = metricOr(given, OLDER_ROUTE)
+	// Cards print their reasons and notes as visible text; table cells keep them in the tooltip and
+	// the accessible name, where a sentence per cell would bury the column.
+	const spelledOut = size >= 2
 	if (metric.status === 'unavailable') {
 		// Guarded: the route can be newer than the Studio and send a reason this build has never
 		// heard of, which rendered the word "undefined" to the reader.
@@ -391,12 +403,17 @@ export function MetricFigure({ metric, label, size = 4, unit = 'count', currency
 			// non-focusable element, so it was pointer-only too.
 			//
 			// Delta already does this correctly; this is that pattern applied.
-			<Tooltip content={<Box padding={2}><Text size={1}>{detail}</Text></Box>} portal>
-				<Text size={size} muted>
-					<span aria-hidden="true">—</span>
-					<span style={visuallyHidden}>{label}: unavailable. {detail}</span>
-				</Text>
-			</Tooltip>
+			<div style={stackPair}>
+				<Tooltip content={<Box padding={2}><Text size={1}>{detail}</Text></Box>} portal>
+					<Text size={size} muted>
+						<span aria-hidden="true">—</span>
+						<span style={visuallyHidden}>{label}: unavailable. {detail}</span>
+					</Text>
+				</Tooltip>
+				{/* The reason, on screen. It used to live only in a hover tooltip, so on a site whose
+				    orders carry no amount the default tab opened on two bare dashes. */}
+				{spelledOut && <Text size={0} muted aria-hidden="true">{reason}</Text>}
+			</div>
 		)
 	}
 
@@ -416,6 +433,9 @@ export function MetricFigure({ metric, label, size = 4, unit = 'count', currency
 					<span style={visuallyHidden}>, partial. {metric.note}</span>
 				</Text>
 				<Badge tone="caution" fontSize={0}>{partialBadge(metric)}</Badge>
+				{/* What the figure covers, visible. It was screen-reader-only, so the Revenue card
+				    showed a badge with the wrong reason while the right one was hidden. */}
+				{spelledOut && metric.note && <Text size={0} muted aria-hidden="true">{metric.note}</Text>}
 			</Stack>
 		)
 	}

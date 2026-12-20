@@ -284,6 +284,42 @@ export function holdsPreviousAnswer<T>(current: ReportState<T>, nextReport: Repo
 	return current.status === 'ready' && current.envelope.report === nextReport
 }
 
+/**
+ * Whether the website's report route is older or newer than this Studio, or the same.
+ *
+ * The route and the Studio plugin update on separate rails, so either can be ahead. Only a NEWER
+ * route used to be noticed; an older one — the common case, because a Studio is redeployed in a
+ * minute and a website needs its package updated — was never mentioned, and its missing figures
+ * looked like gaps in the data. A route from before 0.81.0 sends no version at all, which is itself
+ * the answer: older.
+ *
+ * @param envelope - the report envelope as received
+ * @returns 'older', 'newer', or null when the versions match
+ */
+export function contractSkew(envelope: { contractVersion?: unknown } | null | undefined): 'older' | 'newer' | null {
+	const version = envelope?.contractVersion
+	if (typeof version !== 'number' || !Number.isFinite(version)) return 'older'
+	if (version < CONTRACT_VERSION) return 'older'
+	if (version > CONTRACT_VERSION) return 'newer'
+	return null
+}
+
+/**
+ * The envelope a panel may draw, or null.
+ *
+ * Only an answer to the report this tab asked for. The tab and the fetch state change in different
+ * renders: for one render after a tab switch, the state still holds the PREVIOUS tab's answer. When
+ * the panel was remounted per tab that render never happened; once it was kept mounted (so tables
+ * keep their sort and filter), Typeface interest drew Acquisition's rows, read `.viewed.status` on a
+ * traffic source, and crashed — every time anyone went from Acquisition to Typeface interest.
+ *
+ * @param state - the fetch state
+ * @param report - the report the visible tab needs
+ */
+export function envelopeFor<T>(state: ReportState<T>, report: ReportName): ReportEnvelope<T> | null {
+	return state.status === 'ready' && state.envelope.report === report ? state.envelope : null
+}
+
 /** Sanity API version this tool pins. Fixed rather than "latest" so behaviour cannot drift. */
 const API_VERSION = '2024-03-01'
 
@@ -291,7 +327,7 @@ const API_VERSION = '2024-03-01'
 export type ReportState<T> =
 	| { status: 'idle' }
 	| { status: 'loading' }
-	| { status: 'ready'; envelope: ReportEnvelope<T>; stale?: boolean; revalidationError?: string; newerContract?: boolean }
+	| { status: 'ready'; envelope: ReportEnvelope<T>; stale?: boolean; revalidationError?: string }
 	// `disabled` separates "this site has Analytics switched off" from "something broke", and
 	// `setup` a source the site has not connected. Only `retryable` failures get a retry button.
 	| { status: 'error'; message: string; disabled?: boolean; setup?: boolean; retryable?: boolean }
@@ -392,8 +428,9 @@ export function useReport<T>({ apiBaseUrl, apiPath, report, range, custom, compa
 
 			if (outcome.ok) {
 				rememberShortfall(apiBaseUrl, range, custom, outcome.envelope.data)
-				const newerContract = typeof outcome.envelope.contractVersion === 'number' && outcome.envelope.contractVersion > CONTRACT_VERSION
-				setState({ status: 'ready', envelope: outcome.envelope as ReportEnvelope<T>, newerContract })
+				// Version skew is read from the envelope at render (contractSkew), so a cached answer
+				// says so as well as a fresh one.
+				setState({ status: 'ready', envelope: outcome.envelope as ReportEnvelope<T> })
 				return
 			}
 
