@@ -1321,12 +1321,13 @@ export function Section({
 	return (
 		<section style={sectionBox}>
 			<div style={sectionHeader}>
-				<Stack space={1}>
+				{/* A grid with a fixed gap, not `Stack space`, which the compat shim can collapse. */}
+				<div style={titleStack}>
 					<Heading as="h2" size={tone === 'primary' ? 1 : 0} style={tone === 'primary' ? primaryTitle : secondaryTitle}>
 						{title}
 					</Heading>
 					{subtitle && <Text size={1} muted>{subtitle}</Text>}
-				</Stack>
+				</div>
 				{collapsible && (
 					<button
 						type="button"
@@ -1335,7 +1336,7 @@ export function Section({
 						aria-controls={bodyId}
 						onClick={() => setOpen((was) => !was)}
 					>
-						{open ? `Hide ${title.toLowerCase()}` : `Show ${title.toLowerCase()}`}
+						{toggleLabel(open, title)}
 					</button>
 				)}
 			</div>
@@ -1742,8 +1743,29 @@ const sectionHeader: React.CSSProperties = {
 	paddingBottom: 6,
 }
 
-/** A section the reader is meant to read. */
-const primaryTitle: React.CSSProperties = { margin: 0, lineHeight: 1.3 }
+/**
+ * The fold control's words. The title is kept as written: lower-casing all of it turned "Can I
+ * trust these figures" into "Show can i trust these figures".
+ *
+ * @param open - whether the section is open
+ * @param title - the section title
+ */
+export function toggleLabel(open: boolean, title: string): string {
+	return `${open ? 'Hide' : 'Show'}: ${title}`
+}
+
+/** Heading over subtitle, a fixed 8px apart. */
+const titleStack: React.CSSProperties = { display: 'grid', gap: SPACE.block }
+
+/**
+ * A section the reader is meant to read.
+ *
+ * No `lineHeight`. Sanity UI crops a heading's line box to its cap height with negative margins
+ * worked out from the THEME's line height (23px at size 1, 19px at size 0). Forcing 1.3 shrank the
+ * line box while the crop stayed the same, so the glyphs hung below their box and the heading's
+ * descenders landed on the subtitle's first line — on every tab.
+ */
+const primaryTitle: React.CSSProperties = { margin: 0 }
 
 /**
  * A section the reader consults.
@@ -1753,7 +1775,6 @@ const primaryTitle: React.CSSProperties = { margin: 0, lineHeight: 1.3 }
  */
 const secondaryTitle: React.CSSProperties = {
 	margin: 0,
-	lineHeight: 1.3,
 	textTransform: 'uppercase',
 	letterSpacing: '0.07em',
 	opacity: 0.75,
@@ -1763,7 +1784,9 @@ const secondaryTitle: React.CSSProperties = {
 const sectionToggle: React.CSSProperties = {
 	appearance: 'none',
 	background: 'transparent',
-	border: '1px solid var(--card-border-color, rgba(128,128,128,0.22))',
+	// The muted text colour, not the card border: at ~1.2:1 the border made the control read as
+	// loose text (WCAG 1.4.11 asks 3:1 for a control's boundary).
+	border: '1px solid var(--card-muted-fg-color, rgba(128,128,128,0.75))',
 	borderRadius: 3,
 	color: 'inherit',
 	font: 'inherit',

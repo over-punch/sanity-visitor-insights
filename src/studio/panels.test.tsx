@@ -5456,7 +5456,7 @@ describe('accessibility structure', () => {
 	it('names each fold button by its section, and keeps funnel rungs out of nested list items', async () => {
 		const { Section, FunnelChart } = await import('./Figure')
 		const section = render(<Section title="Landing pages" collapsible defaultOpen={false}>x</Section>)
-		expect(section).toContain('Show landing pages')
+		expect(section).toContain('Show: Landing pages')
 		const funnel = render(<FunnelChart measurement="sequence" stages={[
 			{ key: 'a', label: 'Landed', value: 100, conversionFromPrevious: null },
 		] as never} />)

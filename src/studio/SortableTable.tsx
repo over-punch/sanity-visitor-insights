@@ -421,7 +421,7 @@ const filterInput: React.CSSProperties = {
 	fontSize: '0.85em',
 	padding: '4px 8px',
 	borderRadius: 3,
-	border: '1px solid var(--card-border-color, rgba(128,128,128,0.22))',
+	border: '1px solid var(--card-muted-fg-color, rgba(128,128,128,0.75))',
 	background: 'transparent',
 	color: 'inherit',
 	minWidth: 160,
@@ -431,7 +431,7 @@ const filterInput: React.CSSProperties = {
 const tableControlButton: React.CSSProperties = {
 	appearance: 'none',
 	background: 'transparent',
-	border: '1px solid var(--card-border-color, rgba(128,128,128,0.22))',
+	border: '1px solid var(--card-muted-fg-color, rgba(128,128,128,0.75))',
 	borderRadius: 3,
 	color: 'inherit',
 	font: 'inherit',
