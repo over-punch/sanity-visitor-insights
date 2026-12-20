@@ -58,8 +58,34 @@ From the December 2026 deep review. Issue numbers refer to over-punch/sanity-vis
 - Tests: handler error paths, Google key parsing, GROQ run against a real evaluator, and rendered
   assertions in place of source-text greps (#17, #28).
 
+### UX review (December 2026)
+
+- A Studio newer than its website no longer crashes on Typeface interest: a tab never draws another
+  tab's answer, a missing figure reads "Appears after the website is next updated", one banner says
+  the website is older, and a crashed tab says so in plain words and recovers on a tab change (#29).
+- Referral spam is left out of sessions, totals and the headline, listed under "Probably spam", and
+  can be counted again per browser (#30).
+- Journey's Purchased step says purchases are recorded after payment and shows the order count
+  beside it, with no drop-off drawn (#31).
+- Revenue is compared only when both windows record amounts on a similar share of orders (#32).
+- Each tab's own notes come before site notes; a caveat can be `{ text, reports }`; the handler warns
+  about developer-worded caveats (#33).
+- Section headings no longer overlap their subtitles (#34). The coverage axis stops at 120% and
+  marks days above it (#35). The revenue badge reads "Some orders only" (#36). "of US$700 in
+  orders after" replaces "from US$700" (#37). Missing figures say why, visibly (#38).
+- Staff text says Google Analytics and the website's own count, readable dates and Google
+  placeholder values, with setup checks under "Details for your web developer" (#39). Fold buttons
+  keep the title's capitals (#40).
+- The first-visit guide takes focus only when asked for and returns it on Dismiss; table controls
+  have visible borders (#41).
+- A deep-link hash change switches tabs; mailing-list growth shows on preset ranges and reads the
+  correct month; the empty revenue split column is hidden; counts, "Copied" and the timeline
+  readout are announced (#42).
+
 ### Upgrading
 
 - Bump every consumer to `^0.81.0` (0.x carets do not cross minors).
+- Upgrade the website before the Studio. A Studio on 0.81 with a website still on 0.79 works, but
+  shows a banner and leaves a few figures blank until the website is updated.
 - Set `roles` on the route explicitly if anyone other than administrators should read it.
 - Use the exact `www.` host in `apiBaseUrl`.
