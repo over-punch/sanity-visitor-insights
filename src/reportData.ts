@@ -403,6 +403,14 @@ export interface JourneyData {
 	approximate: boolean
 	/** Why it is approximate, in words the panel can show directly. */
 	approximationNote: string
+	/**
+	 * Set when this site records purchases on the server after payment, so Google Analytics links
+	 * few of them to a visit and the Purchased step reads far below real orders. The sentence is
+	 * printed beside that step. Absent on routes before 0.81.0, which sent it only as a notice.
+	 */
+	purchaseNote?: string | null
+	/** Counted orders in this range, from the order book, to print beside the Purchased step. Null when unread. */
+	ordersInRange?: number | null
 }
 
 // ---------------------------------------------------------------------------

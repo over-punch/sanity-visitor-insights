@@ -84,7 +84,27 @@ const SEGMENT_LABELS: Record<string, string> = {
 	smart_tv: 'TV',
 }
 
-export async function journey(config: SiteAnalyticsConfig, ga4: Ga4Client, range: DateRange, notices?: string[]): Promise<JourneyData> {
+/** The sentence printed beside the Purchased step when purchases are recorded by the server. */
+export const SERVER_PURCHASE_NOTE =
+	'Purchases on this site are recorded by the server after payment, so most cannot be linked to the visit that made them. ' +
+	'The Purchased step therefore reads lower than your real orders; the Overview tab has the true order count.'
+
+/**
+ * The journey funnel.
+ *
+ * @param config - the site config
+ * @param ga4 - the Google Analytics client
+ * @param range - the window
+ * @param notices - where report notices are collected
+ * @param ordersInRange - the order book's count for this window, read alongside, or null
+ */
+export async function journey(
+	config: SiteAnalyticsConfig,
+	ga4: Ga4Client,
+	range: DateRange,
+	notices?: string[],
+	ordersInRange?: Promise<number | null> | null,
+): Promise<JourneyData> {
 	// The tester step is whatever this site calls it. TDF emits five distinct tester events and
 	// has for a long time; forcing a single canonical name on every site would throw that away.
 	const testerEvents = config.eventNames?.tester ?? [TESTER_DEFAULT]
@@ -124,13 +144,13 @@ export async function journey(config: SiteAnalyticsConfig, ga4: Ga4Client, range
 
 	// A server-sent purchase has no browser session, so a closed funnel cannot count it unless the
 	// site passes the visitor's GA client id with it. Said where the reader sees the Purchased step.
+	// Also pushed as a notice for Studios before 0.81.0, which do not read `purchaseNote`; this
+	// Studio prints it beside the step and drops the duplicate notice.
 	const serverSent = config.ga4?.serverSentEvents ?? ['purchase']
-	if (serverSent.includes('purchase') && !config.ga4?.purchaseJoinsSession && queryable.some((entry) => entry.step.event === 'purchase')) {
-		notices?.push(
-			'Purchases on this site are recorded by the server after payment, so most cannot be linked to the visit that made them. ' +
-			'The Purchased step therefore reads lower than your real orders; the Overview tab has the true order count.',
-		)
-	}
+	const purchaseNote = serverSent.includes('purchase') && !config.ga4?.purchaseJoinsSession && queryable.some((entry) => entry.step.event === 'purchase')
+		? SERVER_PURCHASE_NOTE
+		: null
+	if (purchaseNote) notices?.push(purchaseNote)
 
 	// One request per step, filtered to that step's event or events. A site mapping several
 	// events onto one step gets them summed, since they describe the same interaction.
@@ -296,6 +316,8 @@ export async function journey(config: SiteAnalyticsConfig, ga4: Ga4Client, range
 		measurement: sequencedSteps ? 'sequence' : 'independent-totals',
 		approximate: !sequencedSteps,
 		approximationNote: sequencedSteps ? SEQUENCE_NOTE : APPROXIMATION_NOTE,
+		purchaseNote,
+		ordersInRange: ordersInRange ? await ordersInRange : null,
 	}
 }
 

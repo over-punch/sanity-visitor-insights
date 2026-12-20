@@ -569,6 +569,9 @@ export function CoverageRibbon({ ratio }: { ratio: number | null }): React.React
 	)
 }
 
+/** How the server's purchase notice begins, on every route that sends it. */
+const PURCHASE_NOTICE_START = 'Purchases on this site are recorded by the server'
+
 /**
  * The ready state of a report panel: everything drawn once an envelope has arrived.
  *
@@ -605,6 +608,12 @@ export function ReadyReport({
 	const acquisition = tabId === 'acquisition' ? reportDataFor('acquisition', envelope.data) : null
 	const journey = tabId === 'journey' ? reportDataFor('journey', envelope.data) : null
 	const interest = tabId === 'typeface-interest' ? reportDataFor('typeface-interest', envelope.data) : null
+	// The purchase note belongs beside the Purchased step. A route before 0.81.0 sends it only as a
+	// notice, so it is lifted from there; either way it is not repeated in the notices below.
+	const purchaseNote = journey
+		? journey.purchaseNote ?? (envelope.notices ?? []).find((notice) => notice.startsWith(PURCHASE_NOTICE_START)) ?? null
+		: null
+	const notices = purchaseNote ? (envelope.notices ?? []).filter((notice) => notice !== purchaseNote) : envelope.notices
 	// Never one report's data on another report's tab. ReportPanel already refuses a mismatched
 	// envelope; this keeps the pure component safe for any other caller.
 	const expected = PANELS.find((panel) => panel.id === tabId)?.report
@@ -695,13 +704,13 @@ export function ReadyReport({
 						</div>
 					)}
 					{tabId === 'acquisition' && acquisition && <AcquisitionPanel data={acquisition} previous={reportDataFor('acquisition', envelope.comparison?.data) ?? undefined} />}
-					{tabId === 'journey' && journey && <JourneyPanel data={journey} />}
+					{tabId === 'journey' && journey && <JourneyPanel data={{ ...journey, purchaseNote: purchaseNote ?? null }} />}
 					{tabId === 'typeface-interest' && interest && <TypefaceInterestPanel data={interest} />}
 
 					{/* The standing caveats, below the answer. These read the same most days — a
 					    source that is configured but lossy, an event with no cutover date — so at the
 					    top they were amber wallpaper above every figure in the tool. */}
-					<NoticeList notices={envelope.notices} />
+					<NoticeList notices={notices} />
 
 					<Glossary tabId={tabId} />
 

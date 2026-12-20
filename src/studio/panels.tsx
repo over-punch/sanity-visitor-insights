@@ -1596,6 +1596,17 @@ export function JourneyPanel({ data }: { data: JourneyData }): React.ReactElemen
 				...(step.count.status === 'partial' && step.count.coveredFrom
 					? { partial: { from: formatDay(step.count.coveredFrom) } }
 					: {}),
+				// Purchases recorded by the server: said beside the rung, with the real order count.
+				...(step.key === 'purchased' && data.purchaseNote
+					? {
+						underRecorded: {
+							note: 'Purchases are recorded after payment, so Google Analytics links few of them to a visit. This step reads far below your real orders; it is not people abandoning checkout.',
+							alongside: finiteOrNull(data.ordersInRange) === null
+								? null
+								: `${formatCount(data.ordersInRange as number)} order${data.ordersInRange === 1 ? '' : 's'} in your order book`,
+						},
+					}
+					: {}),
 			}],
 	)
 

@@ -632,6 +632,13 @@ export interface FunnelStage {
 	 * that survives. Its denominator floor also silenced it at exactly those rungs.
 	 */
 	segments?: ReadonlyArray<{ key: string; label: string; value: number }>
+	/**
+	 * Set when this step is known to be under-recorded — purchases sent by the server after payment,
+	 * which Google Analytics links to few visits. The rung then says so beside its count, shows the
+	 * real figure (`alongside`, e.g. "26 orders in your order book") and draws no drop-off into it:
+	 * a gap into a step known to be short is not people leaving.
+	 */
+	underRecorded?: { note: string; alongside?: string | null }
 }
 
 /** Props for FunnelChart. */
@@ -736,6 +743,8 @@ function rateLine(
 	// Turns the rail into a scale. "entry step" restated that the first bar was the first bar; this
 	// says what a full-width bar means, which is the one thing the chart never stated.
 	if (index === 0) return <Text size={0} muted>100% — everyone who arrived</Text>
+	// No share of a step known to be under-recorded: it would read as a conversion rate.
+	if (stage.underRecorded) return null
 
 	// A count measured over fewer days than its denominator cannot carry a rate against it.
 	//
@@ -770,6 +779,22 @@ function rateLine(
  * Stages are focusable so the figures are reachable without a pointer; the readout is rendered as
  * text under the stage rather than as a floating tooltip so it is also visible on touch.
  */
+/**
+ * The device split of one rung, as words for its accessible name.
+ *
+ * The split was drawn only as fill colour against a 10px key, so a screen-reader user (and anyone
+ * who cannot tell the colours apart) got the rung's total and nothing of the split.
+ *
+ * @param stage - the rung
+ * @returns ", Desktop 62%, Mobile 37%", or '' when the rung is not split
+ */
+export function segmentSummary(stage: Pick<FunnelStage, 'value' | 'segments'>): string {
+	if (!stage.segments || stage.segments.length === 0 || stage.value <= 0) return ''
+	return stage.segments
+		.map((segment) => `, ${segment.label} ${Math.round(segmentShare(segment.value, stage.value) * 100)}%`)
+		.join('')
+}
+
 export function FunnelChart({ stages, measurement }: FunnelChartProps): React.ReactElement | null {
 	const [activeKey, setActiveKey] = useState<string | null>(null)
 	const refs = useRef<Array<HTMLDivElement | null>>([])
@@ -814,10 +839,12 @@ export function FunnelChart({ stages, measurement }: FunnelChartProps): React.Re
 					? Math.max(0, 1 - (stage.segments ?? []).reduce((sum, s) => sum + segmentShare(s.value, stage.value), 0))
 					: 0
 				const delta = previous ? previous.value - stage.value : 0
+				// A gap into an under-recorded step is not drop-off, so none is drawn or worded.
+				const gapText = stage.underRecorded ? '' : previous ? gapLabel(delta, measurement, entry) : ''
 
 				return (
 					<li key={stage.key} style={funnelItem}>
-						{previous && gapLabel(delta, measurement, entry) !== '' && (
+						{previous && gapText !== '' && (
 							<div style={funnelGapStyle(measurement === 'sequence' && delta > 0 && entry > 0)}>
 								{/* Drawn on the SAME RAIL as the stage bars, and that is the whole point.
 								
@@ -847,7 +874,7 @@ export function FunnelChart({ stages, measurement }: FunnelChartProps): React.Re
 								    screen-reader user got five stage counts and nothing about drop-off at
 								    all — including the warning that the gaps are not drop-offs under the
 								    fallback. Only the bar is decoration; the sentence is the finding. */}
-								<Text size={0} muted>{gapLabel(delta, measurement, entry)}</Text>
+								<Text size={0} muted>{gapText}</Text>
 							</div>
 						)}
 
@@ -860,7 +887,9 @@ export function FunnelChart({ stages, measurement }: FunnelChartProps): React.Re
 							// second role="listitem" inside it made each rung a list item nested in a
 							// list item with no list between, which screen readers count twice.
 							role="group"
-							aria-label={`${stage.label}: ${formatCount(stage.value)}`}
+							aria-label={stage.underRecorded
+								? `${stage.label}: ${formatCount(stage.value)} seen by Google Analytics${stage.underRecorded.alongside ? `, ${stage.underRecorded.alongside}` : ''}. ${stage.underRecorded.note}`
+								: `${stage.label}: ${formatCount(stage.value)}${segmentSummary(stage)}`}
 							style={funnelStage(active)}
 							onMouseEnter={() => setActiveKey(stage.key)}
 							onMouseLeave={() => setActiveKey(null)}
@@ -870,8 +899,19 @@ export function FunnelChart({ stages, measurement }: FunnelChartProps): React.Re
 						>
 							<div style={barHeader}>
 								<Text size={1} weight="medium">{stage.label}</Text>
-								<Text size={1} weight="semibold">{formatCount(stage.value)}</Text>
+								<Text size={1} weight="semibold">
+									{stage.underRecorded
+										? `${formatCount(stage.value)} seen by Google Analytics${stage.underRecorded.alongside ? ` · ${stage.underRecorded.alongside}` : ''}`
+										: formatCount(stage.value)}
+								</Text>
 							</div>
+							{/* Beside the rung, not folded into the notices at the foot of the tab, where it
+							    sat behind "2 more caveats" while the rung read as a broken checkout. */}
+							{stage.underRecorded && (
+								<Card padding={2} radius={2} tone="caution" border>
+									<Text size={0}>{stage.underRecorded.note}</Text>
+								</Card>
+							)}
 
 							{/* A partial rung gets NO BAR AT ALL — not a short one, and not a long one.
 							
@@ -946,6 +986,10 @@ export function FunnelChart({ stages, measurement }: FunnelChartProps): React.Re
 							  * size. It is the RATIO that needs a denominator, which is the same rule
 							  * the revenue split and the catalogue index already follow.
 							  */}
+							{/* The split in words, so it never depends on telling the colours apart. */}
+							{hasSplit && !stage.partial && (
+								<Text size={0} muted aria-hidden="true">{segmentSummary(stage).slice(2).split(', ').join(' · ')}</Text>
+							)}
 							{rateLine(stage, index, entry, share, stages[0]?.label ?? '')}
 						</div>
 					</li>

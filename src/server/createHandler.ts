@@ -475,7 +475,18 @@ async function runReport(report: string, ctx: RunContext): Promise<unknown> {
 		case 'journey': {
 			if (!ga4) throw new Error('GA4 is required for the journey report')
 			notices.push(...coverageNotices(config.eventCutovers, JOURNEY_STEPS.map((s) => s.event), range))
-			return journey(config, ga4, range, notices)
+			// The order book's count rides along, so the Purchased step can be read against real
+			// orders where Google Analytics links few purchases to a visit. A failure costs only that.
+			const ordersInRange = sanity && config.orders
+				? countOrders(sanity, orderQueryOptions(config.orders, range)).then(
+					(counted) => counted.total,
+					(e: Error) => {
+						console.error('Visitor insights: order count unavailable for journey:', e.message)
+						return null
+					},
+				)
+				: null
+			return journey(config, ga4, range, notices, ordersInRange)
 		}
 
 		case 'diagnostics':

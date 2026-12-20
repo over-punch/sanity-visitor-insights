@@ -267,6 +267,24 @@ describe('acquisition', () => {
 })
 
 describe('journey', () => {
+	it('carries the purchase note and the order book count for the Purchased step', async () => {
+		const ga4 = createFakeGa4Client({ batch: (requests) => requests.map(() => makeGa4Total(10)) })
+		const notices: string[] = []
+		const data = await journey(siteConfig(), ga4, range, notices, Promise.resolve(26))
+		expect(data.purchaseNote).toMatch(/recorded by the server/)
+		expect(data.ordersInRange).toBe(26)
+		// Still a notice, for Studios that predate the field.
+		expect(notices).toContain(data.purchaseNote)
+	})
+
+	it('sends no purchase note when the purchase joins the visit', async () => {
+		const ga4 = createFakeGa4Client({ batch: (requests) => requests.map(() => makeGa4Total(10)) })
+		const config = siteConfig({ ga4: { propertyId: '123456789', timezone: 'UTC', purchaseJoinsSession: true } })
+		const data = await journey(config, ga4, range)
+		expect(data.purchaseNote).toBeNull()
+		expect(data.ordersInRange).toBeNull()
+	})
+
 	it('reports an uninstrumented step as unavailable, never as zero', async () => {
 		// MCKL's real situation: no begin_checkout at all.
 		const config = siteConfig({
