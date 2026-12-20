@@ -2091,7 +2091,10 @@ describe('the new revenue attribution survives an older API route', () => {
 
 	it('renders the column as unavailable rather than as no revenue', () => {
 		const html = render(<AcquisitionPanel data={legacy as never} />)
-		expect(html).toContain('Revenue, split')
+		// Since UX A14 a column with nothing in any row is left out, and the sentence under the
+		// table says why — still never a zero.
+		expect(html).not.toContain('Share of revenue (estimate)')
+		expect(html).toContain('Revenue is not split across sources here')
 		// Not a zero, and not a currency symbol with nothing behind it.
 		expect(html).not.toContain('of tracked sales')
 	})
@@ -3127,8 +3130,9 @@ describe('folding away empty columns', () => {
 		}
 		const html = render(<AcquisitionPanel data={data as never} />)
 		expect(html).toMatch(/Show \d+ empty columns?/)
-		// And the column that could not be measured is still on screen, as dashes.
-		expect(html).toContain('Revenue, split')
+		// The column that could not be measured is left out (UX A14), and the reason is on screen.
+		expect(html).not.toContain('Share of revenue (estimate)')
+		expect(html).toContain('Revenue is not split across sources here')
 	})
 })
 
@@ -4777,7 +4781,7 @@ describe('the split sentence names the orders the money covers', () => {
 
 	it('says just the count when every order carries one', () => {
 		const html = render(<AcquisitionPanel data={data(0) as never} />)
-		expect(html).toContain('69 orders in Sanity')
+		expect(html).toContain('69 orders in your order book')
 		expect(html).not.toContain('that carry an amount')
 	})
 })
@@ -5267,7 +5271,7 @@ describe('the instrument is a band on Overview, not a tab of its own', () => {
 		// The one fact a reader wants before trusting anything above it. Section renders a subtitle
 		// outside the fold, which is what makes folding legal here at all.
 		const html = overview()
-		expect(html).toContain('seeing about 20% of your traffic')
+		expect(html).toContain('seeing about 20% of your visits')
 		// The BODY is genuinely absent, not merely hidden. Asserting `aria-expanded="false"` alone
 		// passed either way: the panel inside the band has folded sections of its own, so that
 		// attribute appears in the markup whether this band is open or shut.
@@ -5494,6 +5498,9 @@ describe('accessibility structure', () => {
 		expect(html).not.toContain('role="img"')
 		expect(html).toContain('aria-roledescription="chart"')
 		expect(html).toContain('Hold Shift to select a span')
+		// Operable, so browse mode passes the keys through; and a readout that is live from the start (UX A14).
+		expect(html).toContain('role="application"')
+		expect(html).not.toContain('aria-live="off"')
 	})
 })
 
@@ -5555,5 +5562,51 @@ describe('Google Analytics placeholder values read as words (UX A11)', () => {
 		expect(readableBucket('smart tv')).toBe('Smart TV')
 		expect(readableBucket('fontsinuse.com')).toBe('fontsinuse.com')
 		expect(readableBucket(null)).toBe('—')
+	})
+})
+
+describe('the mailing-list card shows growth on preset ranges (UX A14)', () => {
+	it('says "+60 since 1 Aug 2026" when only the month-anchored growth exists', () => {
+		const html = render(<OverviewPanel data={{
+			ga4Pageviews: ok(475), vercelPageviews: ok(2356), shortfallRatio: 0.8,
+			ga4Sessions: ok(357), orders: ok(7), consentRate: unavailable('not_instrumented'),
+			vercelVisitors: ok(1580), ordersWithTotal: null, vercelDailyUnavailable: false,
+			revenue: ok(910), currency: 'USD', orderStatuses: {},
+			audience: ok(4210), audienceGrowth: unavailable('not_applicable', 'by month'),
+			audienceGrowthSinceMonth: { value: ok(60), from: '2026-08-01' },
+			campaigns: [], capture: { estimates: [], rate: null, low: null, high: null, discrepancy: null },
+			estimatedSessions: unavailable('not_applicable'), interpretation: 'x', crossSource: [], timelineEvents: [],
+		} as never} />)
+		expect(html).toContain('+60 since 1 Aug 2026')
+	})
+})
+
+describe('the revenue split column appears only with something in it (UX A14)', () => {
+	it('shows the column, under its plain name, when a row has a share', () => {
+		const html = render(<AcquisitionPanel data={{
+			rows: [{ source: 'google', channel: 'Organic Search', medium: 'organic', campaign: null, sessions: 120,
+				engagedSessions: 90, engagementRate: 0.75, designIndustry: false, unattributed: false,
+				purchases: 3, revenueShare: 0.6, trackedRevenue: 300, apportionedRevenue: 540 }],
+			totalSessions: 120, designIndustryShare: 0, unattributedShare: 0,
+			rowsWithheld: false, rowsTruncated: false, campaigns: [],
+			splitIsSound: true, actualRevenue: 900, actualOrders: 5, ordersMissingTotal: 0, trackedPurchases: 5, currency: 'USD',
+		} as never} />)
+		expect(html).toContain('Share of revenue (estimate)')
+		expect(html).toContain('60% of tracked sales')
+	})
+})
+
+describe('status changes are announced (UX A14)', () => {
+	it('keeps a polite live region for the table count and for "Copied", mounted from the start', () => {
+		const html = render(
+			<SortableTable caption="Sources"
+				rows={[{ id: 'a', n: 1 }]}
+				rowKey={(row: { id: string }) => row.id}
+				filterOn={(row: { id: string }) => row.id}
+				exportName="sources"
+				columns={[{ key: 'n', label: 'N', sortValue: (row: { n: number }) => row.n, render: (row: { n: number }) => String(row.n) }]}
+			/>,
+		)
+		expect(html.match(/role="status" aria-live="polite"/g)?.length).toBe(2)
 	})
 })

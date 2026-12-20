@@ -170,6 +170,32 @@ describe('Mailchimp and GA4 contracts the fakes never exercised', () => {
 		expect(audience.membersAtStart).toBe(4102)
 	})
 
+	it('reads the start of a month from the PREVIOUS month\'s end-of-month total (UX A14)', async () => {
+		// `subscribed` is the total at the END of the month named. The range's own month gave the
+		// end-of-month total and measured almost no growth.
+		const urls: string[] = []
+		globalThis.fetch = (async (url: string) => {
+			urls.push(url)
+			return {
+				ok: true, status: 200,
+				async json() {
+					return url.includes('growth-history') ? { subscribed: 4000 } : { stats: { member_count: 4210 } }
+				},
+			}
+		}) as unknown as typeof fetch
+
+		const client = createMailchimpClient('key-us21', 'list')
+		const aligned = await client!.audience({ start: '2026-01-01', end: '2026-01-31' })
+		expect(urls.some((u) => u.includes('growth-history/2025-12'))).toBe(true)
+		expect(aligned.membersAtStart).toBe(4000)
+
+		const midMonth = await client!.audience({ start: '2026-11-20', end: '2026-12-19' })
+		expect(midMonth.membersAtStart).toBeNull()
+		expect(midMonth.membersAtMonthStart).toBe(4000)
+		expect(midMonth.monthStart).toBe('2026-11-01')
+		expect(urls.some((u) => u.includes('growth-history/2026-10'))).toBe(true)
+	})
+
 	it('bounds the campaign window in the property timezone', async () => {
 		// Bare UTC bounds asked for a different window than the one GA4 was asked for: a campaign sent
 		// at 5pm local on the last day fell outside while the sessions it produced fell inside.

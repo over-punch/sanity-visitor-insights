@@ -682,6 +682,8 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 	// beside it.
 	let audience: MetricValue = unavailable('not_applicable', 'Mailchimp is not configured for this site')
 	let audienceGrowth: MetricValue = unavailable('not_applicable', 'Mailchimp is not configured for this site')
+	/** Growth since the 1st of the range's first month, when the range itself starts mid-month. */
+	let audienceGrowthSinceMonth: { value: MetricValue; from: string } | null = null
 	let campaigns: EmailCampaign[] = []
 	let campaignClicks: number | null = null
 
@@ -696,6 +698,9 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 				// a different window than the panel claims is worse than none.
 				? unavailable('not_applicable', 'Mailchimp reports list growth by calendar month, so this range has no start figure')
 				: ok(list.members - list.membersAtStart)
+			if (list.membersAtStart === null && typeof list.membersAtMonthStart === 'number' && list.monthStart) {
+				audienceGrowthSinceMonth = { value: ok(list.members - list.membersAtMonthStart), from: list.monthStart }
+			}
 
 			campaigns = sent.map((campaign) => ({
 				title: campaign.title,
@@ -880,6 +885,7 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 		orders,
 		audience,
 		audienceGrowth,
+		audienceGrowthSinceMonth,
 		campaigns,
 		capture,
 		estimatedSessions,

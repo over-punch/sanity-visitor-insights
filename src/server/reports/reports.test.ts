@@ -1752,6 +1752,21 @@ describe('Mailchimp', () => {
 		expect(data.audience.status).toBe('ok')
 	})
 
+	it('reports growth since the 1st of the month, with that date, when the range starts mid-month (UX A14)', async () => {
+		const data = await measurementHealth({
+			config: siteConfig({ mailchimp: { enabled: true } }),
+			range,
+			ga4: createFakeGa4Client({ batch: (requests) => requests.map(() => makeGa4Total(10)) }),
+			vercel: null,
+			sanity: null,
+			mailchimp: createFakeMailchimpClient({ members: 4210, membersAtStart: null, membersAtMonthStart: 4150, monthStart: '2026-08-01' }),
+		})
+
+		// The range's own growth is still withheld; the month-anchored one says its own date.
+		expect(data.audienceGrowth.status).toBe('unavailable')
+		expect(data.audienceGrowthSinceMonth).toEqual({ value: { status: 'ok', value: 60 }, from: '2026-08-01' })
+	})
+
 	it('degrades to unavailable when Mailchimp fails, without failing the panel', async () => {
 		const data = await measurementHealth({
 			config: siteConfig({ mailchimp: { enabled: true } }),

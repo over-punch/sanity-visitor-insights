@@ -1,3 +1,6 @@
+// The tool's view (tab, range, custom window) in the URL hash: encode, decode, merge, and follow hash changes.
+import React from 'react'
+
 /**
  * The tool's view, in the URL — so a finding can be sent to someone.
  *
@@ -115,4 +118,23 @@ export function mergeIntoHash(hash: string, view: ViewState): string {
 	const mine = encodeView(view)
 	const all = mine ? [...others, mine] : others
 	return all.length > 0 ? `#${all.join('&')}` : ''
+}
+
+/**
+ * Calls `apply` with the decoded view whenever the hash changes while the tool is open — a deep
+ * link pasted into the address bar, or back/forward between two links. The tool read the hash once
+ * at mount, so the address named one tab and the screen showed another (UX A14). `replaceState`,
+ * which the tool uses to write its own state, does not fire `hashchange`, so this cannot loop.
+ *
+ * @param apply - receives the view the new hash describes
+ */
+export function useHashView(apply: (view: ViewState) => void): void {
+	const latest = React.useRef(apply)
+	latest.current = apply
+	React.useEffect(() => {
+		if (typeof window === 'undefined') return undefined
+		const onHashChange = () => latest.current(decodeView(window.location.hash))
+		window.addEventListener('hashchange', onHashChange)
+		return () => window.removeEventListener('hashchange', onHashChange)
+	}, [])
 }

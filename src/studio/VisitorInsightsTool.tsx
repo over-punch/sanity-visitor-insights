@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, Button, Card, Container, Flex, Heading, Spinner, Stack, Text } from '@overpunch/sanity-ui-compat'
 import type { RangeKey, ReportName, SourceName, SourceStatus } from '../types'
 import { contractSkew, envelopeFor, knownShortfall, reportDataFor, useReport, type ReportState } from './useReport'
-import { decodeView, mergeIntoHash, type ViewState } from './urlState'
+import { decodeView, mergeIntoHash, useHashView, type ViewState } from './urlState'
 import type { ReportEnvelope } from '../types'
 import { daysBetween, shiftDays } from '../core/ranges'
 import { sourceFailed } from '../core/metrics'
@@ -377,6 +377,8 @@ function RangeSelector({
 							type="date"
 							value={draft.end}
 							min={draft.start || undefined}
+							// No future dates: there are no figures for them yet (UX A14).
+							max={isoDaysAgo(0)}
 							style={dateInput}
 							onChange={(e) => setDraft((d) => ({ ...d, end: e.currentTarget.value }))}
 						/>
@@ -803,11 +805,11 @@ function BasisSelector({
 function trustSubtitle(data: { shortfallRatio?: number | null } | undefined): string {
 	const shortfall = data?.shortfallRatio
 	if (shortfall === null || shortfall === undefined || !Number.isFinite(shortfall)) {
-		return 'How much of your traffic Google Analytics is seeing, and what it is missing.'
+		return 'How many of your visits Google Analytics is seeing, and what it is missing.'
 	}
 	const seeing = Math.round((1 - shortfall) * 100)
 	return shortfall >= 0
-		? `Google Analytics is seeing about ${seeing}% of your traffic. Open for how that was measured.`
+		? `Google Analytics is seeing about ${seeing}% of your visits. Open for how that was measured.`
 		: 'Google Analytics is counting more than your server does. Open for how that was measured.'
 }
 
@@ -1153,6 +1155,15 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 			window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${next}`)
 		}
 	}, [activePanel, range, custom.start, custom.end])
+
+	// A deep link pasted into an open tool, or the browser's back/forward between two links, changes
+	// only the hash. The tool read it once, at mount, so the address said one tab and the screen
+	// showed another (UX A14). Our own replaceState writes do not fire hashchange.
+	useHashView((next) => {
+		if (next.tab && PANELS.some((p) => p.id === next.tab)) setActivePanel(next.tab)
+		if (next.range && RANGES.some((r) => r.key === next.range)) setRange(next.range as RangeKey)
+		if (next.from && next.to) setCustom({ start: next.from, end: next.to })
+	})
 
 	const active = PANELS.find((p) => p.id === activePanel) ?? PANELS[0]
 

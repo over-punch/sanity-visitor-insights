@@ -50,8 +50,23 @@ export interface MailchimpCampaign {
 export interface MailchimpAudience {
 	/** Current subscribed member count. */
 	members: number
-	/** Members at the start of the range, or null when the month is not covered by the API. */
+	/** Members at the start of the range, or null when the range does not begin on the 1st or the month is not covered. */
 	membersAtStart: number | null
+	/** Members at the start of the range's first month (`monthStart`), or null when not covered. Optional for fakes. */
+	membersAtMonthStart?: number | null
+	/** The 1st of the range's first month, `YYYY-MM-01`. */
+	monthStart?: string
+}
+
+/**
+ * The month before the one a date falls in, as `YYYY-MM`.
+ *
+ * @param iso - a `YYYY-MM-DD` date
+ */
+export function previousMonth(iso: string): string {
+	const year = Number(iso.slice(0, 4))
+	const month = Number(iso.slice(5, 7))
+	return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`
 }
 
 /** What the reports need from Mailchimp. Narrow, so it is trivial to stub. */
@@ -117,50 +132,49 @@ export function createMailchimpClient(apiKey: string, listId: string): Mailchimp
 				fields: 'stats.member_count',
 			})
 
-			// Growth history is monthly, so it can only anchor the start of the range to a month
-			// boundary. Reported as null rather than approximated when the range does not begin on
-			// one — a growth figure measured over a different window than the panel claims is worse
-			// than no growth figure.
-			let membersAtStart: number | null = null
-			if (range.start.endsWith('-01')) {
-				try {
-					const month = range.start.slice(0, 7)
-					const history = await get<{
-						subscribed?: number
-						existing?: number
-						imports?: number
-						optins?: number
-					}>(
-						`/lists/${listId}/growth-history/${month}`,
-						{ fields: 'subscribed,existing,imports,optins' },
-					)
+			// Growth history is monthly, and `subscribed` is the total at the END of the month named
+			// (Mailchimp's documented meaning). So the total at the START of a month is the previous
+			// month's `subscribed`. This used to read the range's own month, which for a range
+			// beginning 1 Nov returned the end-of-November total and measured almost no growth.
+			//
+			// The start of the range's month is the only boundary available. When the range begins
+			// on it, that is the range's own start (`membersAtStart`); otherwise it is reported
+			// separately with its date (`membersAtMonthStart`), so the card can say "since 1 Nov"
+			// rather than claim a window it did not measure (UX A14).
+			const monthStart = `${range.start.slice(0, 7)}-01`
+			let membersAtMonthStart: number | null = null
+			try {
+				const history = await get<{
+					subscribed?: number
+					existing?: number
+					imports?: number
+					optins?: number
+				}>(
+					`/lists/${listId}/growth-history/${previousMonth(range.start)}`,
+					{ fields: 'subscribed,existing,imports,optins' },
+				)
 
-					/*
-					 * `subscribed` first, and ABSENCE is null rather than zero.
-					 *
-					 * This summed `existing + imports + optins` through a helper that returns 0 for
-					 * anything non-numeric — so when those fields are absent, `membersAtStart` became 0
-					 * and the growth line printed the ENTIRE LIST as the range's net change. Four
-					 * thousand people arriving in one month, on a card whose only job is saying whether
-					 * the list is growing.
-					 *
-					 * Mailchimp documents those three only as deprecated; `subscribed` is the current
-					 * field and is the total at the month's end. Preferred where present, the older
-					 * triple used as a fallback where it is genuinely populated, and null when neither
-					 * is — which is what the panel now renders as a stated absence rather than a figure.
-					 */
-					const legacy = [history.existing, history.imports, history.optins]
-					const legacyTotal = legacy.some((v) => typeof v === 'number')
-						? legacy.reduce<number>((sum, v) => sum + count(v), 0)
-						: null
-					membersAtStart = typeof history.subscribed === 'number' ? history.subscribed : legacyTotal
-				} catch {
-					// Months before the list existed 404. Absent is the honest answer.
-					membersAtStart = null
-				}
+				/*
+				 * `subscribed` first, and ABSENCE is null rather than zero.
+				 *
+				 * This summed `existing + imports + optins` through a helper that returns 0 for
+				 * anything non-numeric — so when those fields are absent, the start figure became 0
+				 * and the growth line printed the ENTIRE LIST as the range's net change. `subscribed`
+				 * is the current field; the deprecated triple is a fallback where genuinely populated,
+				 * and null when neither is.
+				 */
+				const legacy = [history.existing, history.imports, history.optins]
+				const legacyTotal = legacy.some((v) => typeof v === 'number')
+					? legacy.reduce<number>((sum, v) => sum + count(v), 0)
+					: null
+				membersAtMonthStart = typeof history.subscribed === 'number' ? history.subscribed : legacyTotal
+			} catch {
+				// Months before the list existed 404. Absent is the honest answer.
+				membersAtMonthStart = null
 			}
+			const membersAtStart = range.start === monthStart ? membersAtMonthStart : null
 
-			return { members: count(list.stats?.member_count), membersAtStart }
+			return { members: count(list.stats?.member_count), membersAtStart, membersAtMonthStart, monthStart }
 		},
 
 		async campaigns(range) {

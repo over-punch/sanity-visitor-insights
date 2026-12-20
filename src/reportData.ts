@@ -95,6 +95,12 @@ export interface MeasurementHealthData {
 	audience: MetricValue
 	/** Net change in members across the range, where Mailchimp's monthly history covers it. */
 	audienceGrowth: MetricValue
+	/**
+	 * Net change in members since the 1st of the range's first month, with that date. Present when
+	 * the range does not begin on the 1st, so `audienceGrowth` cannot be measured but the calendar
+	 * months the range overlaps can (UX A14). Absent from routes before 0.81.
+	 */
+	audienceGrowthSinceMonth?: { value: MetricValue; from: string } | null
 	/** Campaigns sent in the range. Empty when Mailchimp is unconfigured. */
 	campaigns: EmailCampaign[]
 	/**

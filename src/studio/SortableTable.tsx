@@ -251,6 +251,10 @@ export function SortableTable<Row>({
 							onChange={(e) => setQuery(e.currentTarget.value)}
 						/>
 					)}
+					{/* A polite live region that is ALWAYS mounted, so a screen reader hears the count
+					    change as the filter is typed (UX A14). Mounted only when non-empty, it was
+					    added and removed with its text, which most readers do not announce. */}
+					<span role="status" aria-live="polite" style={statusInline}>
 					{(hiddenCount > 0 || excludedCount > 0) && (
 						<Text size={0} muted>
 							{hiddenCount > 0 && <>{hiddenCount} row{hiddenCount === 1 ? '' : 's'} hidden</>}
@@ -265,6 +269,7 @@ export function SortableTable<Row>({
 							)}
 						</Text>
 					)}
+					</span>
 					<span style={{ flex: 1 }} />
 					{/* Named with a count, not a bare "show all". A reader has to be able to tell the
 					    difference between a table with four columns and a table showing four of
@@ -285,6 +290,12 @@ export function SortableTable<Row>({
 						<button type="button" style={tableControlButton} onClick={() => void copyCsv()}>
 							{copied === 'done' ? 'Copied' : copied === 'failed' ? 'Could not copy' : 'Copy as CSV'}
 						</button>
+					)}
+					{/* The button's own text changing is not announced; this is (UX A14). */}
+					{exportName && (
+						<span role="status" aria-live="polite" style={visuallyHiddenStatus}>
+							{copied === 'done' ? 'Copied the table as CSV' : copied === 'failed' ? 'Could not copy the table' : ''}
+						</span>
 					)}
 				</div>
 			)}
@@ -413,6 +424,19 @@ const tableControls: React.CSSProperties = {
 	alignItems: 'center',
 	gap: SPACE.block,
 	flexWrap: 'wrap',
+}
+
+/** Holds the row count inline with the other controls. */
+const statusInline: React.CSSProperties = { display: 'inline-flex' }
+
+/** Announced, not shown: the button already shows the same words. */
+const visuallyHiddenStatus: React.CSSProperties = {
+	position: 'absolute',
+	width: 1,
+	height: 1,
+	overflow: 'hidden',
+	clip: 'rect(0 0 0 0)',
+	whiteSpace: 'nowrap',
 }
 
 /** The filter box. */

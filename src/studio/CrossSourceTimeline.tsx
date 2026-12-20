@@ -494,7 +494,9 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 					// operate inside, on an element that takes arrow keys, Shift-selection and Enter;
 					// screen readers in browse mode then swallowed those keys. The roledescription
 					// keeps it announced as a chart, and the keyboard help is read with it.
-					role="group"
+					// "application" when it can be operated, so screen readers in browse mode pass the
+					// arrow keys, Shift and Enter through instead of swallowing them (UX A14).
+					role={onBrush ? 'application' : 'group'}
 					aria-roledescription="chart"
 					// The label carries the SHAPE, not just the subject: peaks, dates and the size of
 					// the gap are the facts the drawing conveys.
@@ -1008,7 +1010,9 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 
 			{/* The readout. Every series at the hovered date, so the co-movement question is answered
 			    in numbers as well as in shape. */}
-			<div style={readoutRow} aria-live={steppedByKeyboard ? 'polite' : 'off'}>
+			{/* Permanently polite. Switching it from "off" to "polite" on the first key press is not
+			    reliably announced — the region has to exist as live before its text changes (UX A14). */}
+			<div style={readoutRow} aria-live="polite">
 				<Text size={0} weight="medium">
 					{/* The selection is confirmed where the gesture happens. The only confirmation was
 					    a line above the tab strip, the full height of the panel away from the drag. */}

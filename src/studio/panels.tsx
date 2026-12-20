@@ -16,7 +16,7 @@
 import React from 'react'
 import { Badge, Card, Flex, Heading, Label, Stack, Text } from '@overpunch/sanity-ui-compat'
 import { ChartData, ContainmentBar, Delta, SPACE, panelStack, stackBlock, stackGroup, stackPair, formatDay, LicenceLadder, EstimateDotPlot, RatioFigure, FunnelChart, MetricFigure, NoticeList, MIN_DELTA_BASE, MIN_RATE_DENOMINATOR, ProportionChart, Section, SectionTitle, isContainment, SortableTable, formatCount, formatMoney, formatPercent, splitGrid } from './Figure'
-import { readableBucket } from './format'
+import { formatFullDate, readableBucket } from './format'
 import { CrossSourceTimeline } from './CrossSourceTimeline'
 import { SEND_WINDOW_DAYS } from '../core/ranges'
 import { describeRank, weeklyRank } from '../core/rank'
@@ -341,6 +341,17 @@ export function OverviewPanel({ data, previous, onBrush }: {
 									 * This is the one card that bypasses MetricFigure, which is exactly where
 									 * the absent-versus-zero rule stopped being applied.
 									 */
+									// The calendar months the range overlaps, with their date: Mailchimp
+									// counts growth by month, and no preset range starts on the 1st (UX A14).
+									const since = data.audienceGrowthSinceMonth
+									const sinceValue = since ? metricSortValue(since.value) : null
+									if (since && sinceValue !== null) {
+										return (
+											<Text size={1} muted>
+												{sinceValue > 0 ? '+' : ''}{formatCount(sinceValue)} since {formatFullDate(since.from)}
+											</Text>
+										)
+									}
 									const reason = data.audienceGrowth?.status === 'unavailable'
 										? data.audienceGrowth.detail
 										: null
@@ -1322,7 +1333,9 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 								? <Text size={1} muted>—</Text>
 								: <Text size={1}>{formatPercent(row.engagementRate as number, 0)}</Text>,
 						},
-						{
+						// Only when some row has a share to show. A column of dashes on every row says
+						// nothing the sentence under the table does not (UX A14).
+						...(kept.some((row) => (finiteOrNull(row.revenueShare) ?? 0) > 0) ? [{
 							/*
 							 * What the channel BROUGHT, which is the question a foundry opens this tool
 							 * with and the one it could not answer. Sessions and engagement rank
@@ -1337,14 +1350,14 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 							key: 'brought',
 							// The hedge belongs on the SPLIT, not on the money: the total is exact and the
 							// division of it is the estimate. "(est.)" on a revenue header implied the reverse.
-							label: 'Revenue, split',
+							label: 'Share of revenue (estimate)',
 							numeric: true,
-							sortValue: (row) => finiteOrNull(row.revenueShare),
-							exportValue: (row) => {
+							sortValue: (row: SourceRow) => finiteOrNull(row.revenueShare),
+							exportValue: (row: SourceRow) => {
 								const money = finiteOrNull(row.apportionedRevenue)
 								return money === null ? null : formatMoney(money, data.currency ?? null)
 							},
-							render: (row) => {
+							render: (row: SourceRow) => {
 								// finiteOrNull, not `=== null`. An older API route omits these fields
 								// entirely, so they arrive as UNDEFINED — which slipped past a null check
 								// and rendered "NaN% of tracked sales" in every Studio between publishing
@@ -1365,7 +1378,7 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 									</Stack>
 								)
 							},
-						},
+						}] : []),
 					]}
 				/>
 
@@ -1401,10 +1414,10 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 							? 'your orders'
 							: (data.ordersMissingTotal ?? 0) > 0
 								? `the ${formatCount((data.actualOrders as number) - (data.ordersMissingTotal as number))} of ${formatCount(data.actualOrders as number)} orders that carry an amount`
-								: `${formatCount(data.actualOrders as number)} orders`}{' '}in Sanity,
+								: `${formatCount(data.actualOrders as number)} orders`}{' '}in your order book,
 						split across the {formatCount(data.trackedPurchases ?? 0)} purchase
 						{data.trackedPurchases === 1 ? '' : 's'} Google Analytics attributed to a source. Google
-						Analytics sees a fraction of your traffic, so treat this as a proportion with a real total
+						Analytics sees a fraction of your visits, so treat this as a proportion with a real total
 						behind it rather than measured takings per channel. Two things to hold in mind: it credits
 						whichever source a buyer arrived from on the visit they bought, which for a considered
 						purchase is often a bookmark rather than the blog that first sent them; and its loss is not

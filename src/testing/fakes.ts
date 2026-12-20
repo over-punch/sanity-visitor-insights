@@ -173,7 +173,7 @@ export function makeOrders(dates: string[]): Array<{ _createdAt: string; orderSt
  * @param campaigns - the campaigns to return, or an Error to simulate a failure
  */
 export function createFakeMailchimpClient(
-	audience: { members: number; membersAtStart: number | null },
+	audience: { members: number; membersAtStart: number | null; membersAtMonthStart?: number | null; monthStart?: string },
 	campaigns: Array<{ title: string; subject: string; sentAt: string; emailsSent: number; uniqueOpens: number; uniqueClicks: number; unsubscribed: number }> | Error = [],
 ): MailchimpClient {
 	return {
