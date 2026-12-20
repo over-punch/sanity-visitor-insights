@@ -266,8 +266,10 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 	// Consent event names are per-site, like tester events.
 	const consentEvents = config.eventNames?.consent ?? [CONSENT_EVENT]
 
-	let ga4Pageviews: MetricValue = unavailable('source_error', 'GA4 not configured')
-	let ga4Sessions: MetricValue = unavailable('source_error', 'GA4 not configured')
+	// Not connected is `not_applicable`, not `source_error`: the badge read "Source did not respond"
+	// beside the detail "Vercel not configured", two contradictory sentences (UX A10).
+	let ga4Pageviews: MetricValue = unavailable('not_applicable', 'Google Analytics is not connected for this site.')
+	let ga4Sessions: MetricValue = unavailable('not_applicable', 'Google Analytics is not connected for this site.')
 	let consentRate: MetricValue = unavailable('not_instrumented')
 	/** Daily GA4 pageviews keyed by ISO date, for the trend. */
 	const ga4ByDate = new Map<string, number>()
@@ -455,11 +457,11 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 		}
 	}
 
-	let vercelPageviews: MetricValue = unavailable('source_error', 'Vercel not configured')
+	let vercelPageviews: MetricValue = unavailable('not_applicable', 'The website\u2019s own visit counter is not connected for this site.')
 	// Vercel's own visitor count. Fetched on every call and previously discarded, though it is the
 	// least lossy visitor figure here — but its own counter is a client script on a first-party
 	// path, so consent tooling and blocklists reach it too, just far less often than they reach GA4.
-	let vercelVisitors: MetricValue = unavailable('source_error', 'Vercel not configured')
+	let vercelVisitors: MetricValue = unavailable('not_applicable', 'The website\u2019s own visit counter is not connected for this site.')
 	/** Windows of the daily series that failed. Above zero, the series has a hole the size of one. */
 	let vercelIncompleteWindows = 0
 	if (vercel) {
@@ -469,10 +471,10 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 			// exists to distinguish "measured nothing" from "did not measure", and it must hold
 			// itself to that first.
 			vercelPageviews = result.total === null
-				? unavailable('source_error', 'Vercel returned no pageview total')
+				? unavailable('source_error', 'The website\u2019s visit counter answered without a page-view total.')
 				: ok(result.total)
 			vercelVisitors = result.visitors === null
-				? unavailable('source_error', 'Vercel returned no visitor count')
+				? unavailable('source_error', 'The website\u2019s visit counter answered without a visitor count.')
 				: ok(result.visitors)
 			vercelByDate = result.byDate
 			vercelIncompleteWindows = result.incompleteWindows ?? 0
@@ -486,8 +488,8 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 		}
 	}
 
-	let orders: MetricValue = unavailable('source_error', 'Sanity not configured')
-	let revenue: MetricValue = unavailable('source_error', 'Sanity not configured')
+	let orders: MetricValue = unavailable('not_applicable', 'The order book is not connected for this site.')
+	let revenue: MetricValue = unavailable('not_applicable', 'The order book is not connected for this site.')
 	/** The exact order count, as the capture model's denominator. */
 	let orderTotal: number | null = null
 	/** Orders per day, for the timeline. */

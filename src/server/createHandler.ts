@@ -23,6 +23,7 @@ import {
 	type SourceName,
 	type SourceStatus,
 } from '../types'
+import { sourceFailed } from '../core/metrics'
 import { assertValidSiteConfig, caveatsFor, readsAsDeveloperNote, type SiteAnalyticsConfig } from '../core/siteConfig'
 import { coverageNotices } from '../core/cutover'
 import { type ComparisonBasis, previousRange, provisionalDates, resolveCustomRange, resolveRange, provisionalNotice } from '../core/ranges'
@@ -419,36 +420,8 @@ interface RunContext {
 	notices: string[]
 }
 
-/**
- * Whether a source actually failed while producing this envelope.
- *
- * Reads the metrics the report published: a caught upstream error surfaces as `unavailable` with
- * reason `source_error`, which is the only signal in the response that reflects what happened on
- * this request. `sources` cannot be used — it is built from configuration before any report runs
- * and no report mutates it, so it says the same thing on a healthy load and a failing one.
- *
- * BOUNDED-DEPTH, not shallow. The first version only looked at top-level fields, on the stated
- * premise that every metric a report publishes is one — which is false for three of the four
- * reports: journey's counts live in `steps[].count` and `outcomes[].count`, and typeface interest's
- * in `rows[].{viewed,tested,bought,revenue}`. So the twenty-second degraded TTL only ever fired for
- * measurement-health, and a transient failure on any other tab was cached for five minutes.
- *
- * The depth limit is what keeps this off the critical path. Four levels is what the deepest payload
- * needs — data, then the array, then the row, then the metric — and a first attempt at three fell one
- * short of exactly the nested cases this exists for, which the tests caught.
- *
- * @param value - the envelope's data, or a nested part of it
- * @param depth - how many levels remain to inspect
- */
-export function sourceFailed(value: unknown, depth = 4): boolean {
-	if (!value || typeof value !== 'object' || depth <= 0) return false
-
-	const candidate = value as { status?: string; reason?: string }
-	if (candidate.status === 'unavailable' && candidate.reason === 'source_error') return true
-
-	const children = Array.isArray(value) ? value : Object.values(value as Record<string, unknown>)
-	return children.some((child) => sourceFailed(child, depth - 1))
-}
+/** Moved to core so the Studio can raise "Some figures are missing" from the same test. */
+export { sourceFailed } from '../core/metrics'
 
 /** Dispatch to a report by name. A plain switch, so the set of reachable code paths is closed. */
 async function runReport(report: string, ctx: RunContext): Promise<unknown> {

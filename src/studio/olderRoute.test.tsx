@@ -181,3 +181,19 @@ describe('the card shown when a tab cannot be drawn', () => {
 			.toEqual({ error: null, shownFor: 'journey|journey|month' })
 	})
 })
+
+describe('"Some figures are missing" follows what happened, not only the configuration (UX A10)', () => {
+	it('shows when a figure did not answer even though every source is configured', async () => {
+		const { SourceStatusRow } = await import('./VisitorInsightsTool')
+		const quiet = renderToStaticMarkup(<ThemeProvider theme={theme}><SourceStatusRow sources={{ ga4: { status: 'ok' } }} /></ThemeProvider>)
+		expect(quiet).not.toContain('Some figures are missing')
+		const failed = render(<SourceStatusRow sources={{ ga4: { status: 'ok' } }} didNotAnswer />)
+		expect(failed).toContain('Some figures are missing')
+		expect(failed).toContain('did not answer this time')
+	})
+
+	it('prints the reason under a missing headline figure, not only in a tooltip', () => {
+		const html = render(<MetricFigure metric={{ status: 'unavailable', reason: 'not_applicable' }} label="Revenue" />)
+		expect(html).toMatch(/aria-hidden="true"[^>]*><span>Not recorded on this site/)
+	})
+})

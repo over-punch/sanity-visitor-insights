@@ -2867,3 +2867,16 @@ describe('privacy thresholding is reported, not silent', () => {
 		expect(notices.some((n) => n.includes('held back some small figures'))).toBe(true)
 	})
 })
+
+describe('a source the site has not connected is "not recorded", not "did not answer" (UX A10)', () => {
+	it('marks unconnected sources not_applicable with a staff-worded reason', async () => {
+		const data = await measurementHealth({ config: siteConfig(), range, ga4: null, vercel: null, sanity: null })
+		for (const metric of [data.ga4Pageviews, data.vercelPageviews, data.vercelVisitors, data.orders]) {
+			expect(metric.status).toBe('unavailable')
+			if (metric.status === 'unavailable') {
+				expect(metric.reason).toBe('not_applicable')
+				expect(metric.detail ?? '').not.toMatch(/Vercel|Sanity|GA4|configured/)
+			}
+		}
+	})
+})

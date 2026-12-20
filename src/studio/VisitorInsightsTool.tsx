@@ -13,6 +13,7 @@ import { contractSkew, envelopeFor, knownShortfall, reportDataFor, useReport, ty
 import { decodeView, mergeIntoHash, type ViewState } from './urlState'
 import type { ReportEnvelope } from '../types'
 import { daysBetween, shiftDays } from '../core/ranges'
+import { sourceFailed } from '../core/metrics'
 import { NoticeList, Section, describeTimezone, formatFullDate, panelStack, setDisplayLocale } from './Figure'
 import { COMPARISON, COMPARISON_STYLE, COMPARISON_TEXT, withAlpha } from './palette'
 import { Badge } from '@overpunch/sanity-ui-compat'
@@ -399,8 +400,8 @@ function RangeSelector({
 /** Human labels for the upstreams, so the row does not read as internal jargon. */
 const SOURCE_LABEL: Record<SourceName, string> = {
 	ga4: 'Google Analytics',
-	vercel: 'Vercel',
-	sanity: 'Orders',
+	vercel: 'Website visit counter',
+	sanity: 'Order book',
 	mailchimp: 'Mailchimp',
 }
 
@@ -414,7 +415,18 @@ const SOURCE_LABEL: Record<SourceName, string> = {
  *
  * Renders nothing when everything answered, so the healthy case stays quiet.
  */
-export function SourceStatusRow({ sources }: { sources: Partial<Record<SourceName, SourceStatus>> }): React.ReactElement | null {
+export function SourceStatusRow({
+	sources,
+	didNotAnswer = false,
+}: {
+	sources: Partial<Record<SourceName, SourceStatus>>
+	/**
+	 * Whether a figure in THIS answer came back as "did not answer". `sources` is built from the
+	 * configuration before any report runs, so a runtime failure (Google Analytics timing out)
+	 * turned cards into dashes with no banner at all (UX A10).
+	 */
+	didNotAnswer?: boolean
+}): React.ReactElement | null {
 	const entries = Object.entries(sources) as Array<[SourceName, SourceStatus]>
 	const failing = entries.filter(([, s]) => s.status === 'error')
 	// A source the site deliberately does not use is not missing data. TDF has no Mailchimp, and a
@@ -434,6 +446,14 @@ export function SourceStatusRow({ sources }: { sources: Partial<Record<SourceNam
 							</Flex>
 						))}
 					</Flex>
+				</Card>
+			)}
+			{failing.length === 0 && didNotAnswer && (
+				<Card padding={3} radius={2} tone="caution" border>
+					<Text size={1}>
+						<strong>Some figures are missing:</strong> a source did not answer this time, so those
+						figures show a dash. Try Refresh in a minute; if it keeps happening, tell your web developer.
+					</Text>
 				</Card>
 			)}
 			{unused.length > 0 && (
@@ -633,7 +653,7 @@ export function ReadyReport({
 					  * The standing caveats stay below the answer: those do not change day to day,
 					  * and they were the boilerplate that used to be the peak of the page.
 					  */}
-					<SourceStatusRow sources={envelope.sources} />
+					<SourceStatusRow sources={envelope.sources} didNotAnswer={sourceFailed(envelope.data)} />
 					{revalidationError && (
 						<Card padding={3} radius={2} tone="caution" border>
 							<Text size={1}>
