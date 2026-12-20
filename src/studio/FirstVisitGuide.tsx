@@ -15,12 +15,21 @@ export interface GuideEntry {
 	answer: string
 }
 
+/** Each tab's name on its button. */
+const TAB_NAME: Record<string, string> = {
+	overview: 'Overview',
+	acquisition: 'Acquisition',
+	'typeface-interest': 'Typeface interest',
+	journey: 'Journey',
+}
+
 /** The tabs in the order they appear, each with the question it answers. */
 export const GUIDE_ENTRIES: GuideEntry[] = [
-	{ id: 'overview', question: 'Was this period normal?', answer: 'Overview: one sentence on revenue, orders and visits against the period before, then the figures and a timeline.' },
-	{ id: 'acquisition', question: 'Where do visitors come from?', answer: 'Acquisition: where visits come from, and the pages they start on.' },
-	{ id: 'typeface-interest', question: 'Which typefaces are people looking at, and which sell?', answer: 'Typeface interest: views and sales per typeface, the weights that sell, and which licences sell.' },
-	{ id: 'journey', question: 'How far do visitors get towards buying?', answer: 'Journey: how many visitors reach each step towards a licence sale, plus enquiries and sign-ups. Steps this site does not record are marked.' },
+	// Lead with what staff get; the card's button names the tab, so the answer does not repeat it.
+	{ id: 'overview', question: 'Was this period normal?', answer: 'One sentence on revenue, orders and visits compared with the same length of time just before, then the figures, a day-by-day chart, and “Can I trust these figures”.' },
+	{ id: 'acquisition', question: 'Where do visitors come from?', answer: 'Where visits come from, and the pages they start on.' },
+	{ id: 'typeface-interest', question: 'Which typefaces are people looking at, and which sell?', answer: 'Views and sales per typeface, the weights that sell, and which licences sell.' },
+	{ id: 'journey', question: 'How far do visitors get towards buying?', answer: 'How many visitors reach each step towards a licence sale, plus enquiries and sign-ups. Steps this site does not record are marked.' },
 ]
 
 /**
@@ -64,16 +73,20 @@ const plainButton: React.CSSProperties = {
  * a report has actually loaded — a guide to tabs that cannot show anything is a promise broken —
  * and so the reader can bring it back.
  *
- * Focus moves to the card's heading when it opens; picking a tab hands focus to that tab (the
- * tool does that in `onClose`), so a keyboard user is never dropped on the page body.
+ * Focus moves to the card's heading ONLY when the reader asked for it (the "What each tab
+ * answers" button). Opened by itself on a first visit, it must not pull focus away from wherever
+ * the reader is (UX A13). Closing hands focus back — to the tab picked, or to the button that
+ * reopens the guide — so a keyboard user is never dropped on the page body (the tool does that in
+ * `onClose`).
  *
  * @param props.onClose - closes the guide; with a tab id, also opens that tab
+ * @param props.takeFocus - whether to move focus to the guide when it opens
  */
-export function FirstVisitGuide({ onClose }: { onClose: (tabId?: string) => void }): React.ReactElement {
+export function FirstVisitGuide({ onClose, takeFocus = false }: { onClose: (tabId?: string) => void; takeFocus?: boolean }): React.ReactElement {
 	const headingRef = useRef<HTMLDivElement | null>(null)
 	useEffect(() => {
-		headingRef.current?.focus()
-	}, [])
+		if (takeFocus) headingRef.current?.focus()
+	}, [takeFocus])
 
 	return (
 		<Card padding={4} radius={3} tone="primary" border>
@@ -83,7 +96,7 @@ export function FirstVisitGuide({ onClose }: { onClose: (tabId?: string) => void
 						<div ref={headingRef} tabIndex={-1} style={{ outline: 'none' }}>
 							<Heading as="h2" size={1}>What each tab answers</Heading>
 						</div>
-						<Text size={1} muted>Pick one to start. You can bring this back with &ldquo;What each tab answers&rdquo; above the tabs.</Text>
+						<Text size={1} muted>Each card opens its tab. You can bring this back with &ldquo;What each tab answers&rdquo; above the tabs.</Text>
 					</Stack>
 					<button type="button" onClick={() => onClose()} style={{ ...plainButton, width: 'auto', padding: 4, textDecoration: 'underline' }}>
 						Dismiss
@@ -96,6 +109,8 @@ export function FirstVisitGuide({ onClose }: { onClose: (tabId?: string) => void
 								<Stack space={2}>
 									<Text size={1} weight="semibold">{entry.question}</Text>
 									<Text size={1} muted>{entry.answer}</Text>
+									{/* Says it is a button: the cards read as text panels with no action. */}
+									<Text size={1} style={{ textDecoration: 'underline' }}>Open {TAB_NAME[entry.id] ?? entry.id} →</Text>
 								</Stack>
 							</button>
 						</Card>

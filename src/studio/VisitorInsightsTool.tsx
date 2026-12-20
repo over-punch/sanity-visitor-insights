@@ -397,6 +397,9 @@ function RangeSelector({
 	)
 }
 
+/** Id of the button that reopens the first-visit guide, so Dismiss can return focus to it. */
+const GUIDE_BUTTON_ID = 'vi-guide-button'
+
 /** Human labels for the upstreams, so the row does not read as internal jargon. */
 const SOURCE_LABEL: Record<SourceName, string> = {
 	ga4: 'Google Analytics',
@@ -1106,6 +1109,8 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 	 */
 	const [usable, setUsable] = useState(false)
 	const [guideOpen, setGuideOpen] = useState(false)
+	/** Whether the reader opened the guide themselves, the only case in which it takes focus. */
+	const [guideRequested, setGuideRequested] = useState(false)
 	const onUsable = useCallback((next: boolean) => { if (next) setUsable(true) }, [])
 	React.useEffect(() => {
 		if (usable && isFirstVisit()) setGuideOpen(true)
@@ -1114,10 +1119,20 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 	const closeGuide = useCallback((tabId?: string) => {
 		rememberVisit()
 		setGuideOpen(false)
+		setGuideRequested(false)
+		if (typeof document === 'undefined') return
 		if (tabId) {
 			setActivePanel(tabId)
-			if (typeof document !== 'undefined') requestAnimationFrame(() => document.getElementById(`tab-${tabId}`)?.focus())
+			requestAnimationFrame(() => document.getElementById(`tab-${tabId}`)?.focus())
+			return
 		}
+		// Dismiss: the button that reopens the guide takes the place of the guide, so focus goes
+		// there; if it is not drawn, to the selected tab. It used to go nowhere (UX A13).
+		requestAnimationFrame(() => {
+			const reopen = document.getElementById(GUIDE_BUTTON_ID)
+			if (reopen) reopen.focus()
+			else document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+		})
 	}, [])
 
 	// And write it back, so the address bar always describes what is on screen.
@@ -1169,12 +1184,19 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 				</Flex>
 
 				{/* Once per browser, after a report has loaded: what each tab answers, above the tabs */}
-				{guideOpen && <FirstVisitGuide onClose={closeGuide} />}
+				{guideOpen && <FirstVisitGuide onClose={closeGuide} takeFocus={guideRequested} />}
 
 				<Flex align="center" justify="space-between" gap={3} wrap="wrap">
 					<PanelTabs value={activePanel} onChange={setActivePanel} />
 					{!guideOpen && usable && (
-						<button type="button" style={inlineClear} onClick={() => setGuideOpen(true)}>What each tab answers</button>
+						<button
+							type="button"
+							id={GUIDE_BUTTON_ID}
+							style={inlineClear}
+							onClick={() => { setGuideRequested(true); setGuideOpen(true) }}
+						>
+							What each tab answers
+						</button>
 					)}
 				</Flex>
 
@@ -1186,7 +1208,7 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 						<Text size={0} muted>
 							{/* Not always "narrowed": a custom range can be wider than a week, up to the
 							    two-year cap. */}
-							Showing {custom.start} to {custom.end} ({daysBetween(custom.start, custom.end)} days).
+							Showing {formatFullDate(custom.start)} to {formatFullDate(custom.end)} ({daysBetween(custom.start, custom.end)} days).
 							{daysBetween(custom.start, custom.end) < 14 && (
 								<> Short windows lose Google Analytics&rsquo; low-count rows, so the source and typeface
 								lists will be shorter than reality.</>
