@@ -20,6 +20,8 @@ import { CrossSourceTimeline } from './CrossSourceTimeline'
 import { SEND_WINDOW_DAYS } from '../core/ranges'
 import { describeRank, weeklyRank } from '../core/rank'
 import { samplingInterval } from '../core/capture'
+import { spamKey, spamReason, splitSpam } from '../core/spam'
+import { useRestoredSources } from './spamRestore'
 import type {
 	AcquisitionData,
 	CheckStatus,
@@ -68,6 +70,19 @@ const MIN_COVERAGE_DAY_PAGEVIEWS = 20
 
 
 
+
+/** A plain text button for the spam list, with a visible border (3:1 against the card). */
+const spamButton: React.CSSProperties = {
+	appearance: 'none',
+	background: 'transparent',
+	border: '1px solid var(--card-muted-fg-color, rgba(128,128,128,0.75))',
+	borderRadius: 3,
+	color: 'inherit',
+	font: 'inherit',
+	fontSize: '0.8em',
+	padding: '3px 8px',
+	cursor: 'pointer',
+}
 
 /** Identity for a source row: every dimension the report groups by. */
 function acquisitionRowKey(row: SourceRow): string {
@@ -1144,7 +1159,20 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 
 /** Acquisition — where visitors came from, with design-industry referrers called out. */
 export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; previous?: AcquisitionData }): React.ReactElement {
-	const sessions = finiteOrNull(data.totalSessions)
+	// Probable referral spam is left out of the table, the total and the change, and listed below
+	// where staff can put a source back. The previous window gets the same treatment, or the change
+	// would compare a cleaned figure with a spammed one.
+	const { restored, restore, exclude } = useRestoredSources()
+	const { kept, spam } = splitSpam(data.rows ?? [], restored)
+	const spamTotal = spam.reduce((sum, { row }) => sum + (finiteOrNull(row.sessions) ?? 0), 0)
+	const previousSpam = splitSpam(previous?.rows ?? [], restored).spam
+		.reduce((sum, { row }) => sum + (finiteOrNull(row.sessions) ?? 0), 0)
+	const rawSessions = finiteOrNull(data.totalSessions)
+	const sessions = rawSessions === null ? null : Math.max(0, rawSessions - spamTotal)
+	const rawPrevious = finiteOrNull(previous?.totalSessions)
+	const previousSessions = rawPrevious === null ? null : Math.max(0, rawPrevious - previousSpam)
+	// Flagged sources staff have put back, so they can be left out again.
+	const restoredRows = (data.rows ?? []).filter((row) => restored.has(spamKey(row.source ?? '')) && spamReason(row) !== null)
 
 	return (
 		<div style={panelStack}>
@@ -1154,8 +1182,14 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 						<Label size={1} muted>Sessions</Label>
 						<div style={figureRow}>
 							<Text size={4}>{sessions === null ? '\u2014' : formatCount(sessions)}</Text>
-							<Delta current={sessions} previous={finiteOrNull(previous?.totalSessions)} />
+							<Delta current={sessions} previous={previousSessions} />
 						</div>
+						{spamTotal > 0 && (
+							<Text size={0} muted>
+								Leaves out {formatCount(spamTotal)} session{spamTotal === 1 ? '' : 's'} that look like automated
+								spam — see &ldquo;Probably spam&rdquo; below.
+							</Text>
+						)}
 					</div>
 				</Card>
 			</div>
@@ -1166,7 +1200,7 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 				<SortableTable<SourceRow>
 					caption="Traffic sources by sessions"
 					initialSort="sessions"
-					rows={data.rows ?? []}
+					rows={kept}
 					// Every dimension the report requests, not just two of them. With medium and
 					// campaign added, several rows share a source and channel — which is the point
 					// of the column — and a two-part key gave duplicate React keys and made one
@@ -1348,6 +1382,43 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 				)}
 			</div>
 
+
+			{(spam.length > 0 || restoredRows.length > 0) && (
+				<Section
+					title="Probably spam"
+					tone="secondary"
+					subtitle={spam.length > 0
+						? `${formatCount(spam.length)} source${spam.length === 1 ? '' : 's'} left out of the figures above because ${spam.length === 1 ? 'it looks' : 'they look'} like automated visits rather than people.`
+						: 'Sources that looked like automated visits, which you have put back into the figures.'}
+				>
+					<ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: SPACE.block }}>
+						{spam.map(({ row, reason }) => (
+							<li key={acquisitionRowKey(row)} style={{ display: 'flex', gap: 12, alignItems: 'baseline', flexWrap: 'wrap' }}>
+								{/* Never a link: the tool should not invite staff to open a spam site. */}
+								<Text size={1} weight="medium">{row.source}</Text>
+								<Text size={1}>{formatCount(row.sessions)} session{row.sessions === 1 ? '' : 's'}</Text>
+								<Text size={0} muted>{reason}</Text>
+								<button type="button" style={spamButton} onClick={() => restore(row.source)}>
+									Count {row.source} again
+								</button>
+							</li>
+						))}
+						{restoredRows.map((row) => (
+							<li key={`restored-${acquisitionRowKey(row)}`} style={{ display: 'flex', gap: 12, alignItems: 'baseline', flexWrap: 'wrap' }}>
+								<Text size={1}>{row.source}</Text>
+								<Text size={0} muted>Counted again at your request, in this browser.</Text>
+								<button type="button" style={spamButton} onClick={() => exclude(row.source)}>
+									Leave {row.source} out again
+								</button>
+							</li>
+						))}
+					</ul>
+					<Text size={0} muted>
+						Your choice is remembered in this browser. Google Analytics does not split the landing pages
+						below or the Journey tab by source, so those visits may still be counted there.
+					</Text>
+				</Section>
+			)}
 
 			{/* WHERE THEY ARRIVED, beside where they came from.
 			

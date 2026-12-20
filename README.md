@@ -50,6 +50,14 @@ different units, so that difference is dominated by the unit mismatch rather tha
 missing — and GA4 exposes no signal separating those three causes anyway. The panel now compares
 like with like and labels the remainder unexplained.
 
+**Referral spam is left out, and can be put back.** Acquisition flags a traffic source as probable
+spam when its host is on a short list of known spam referrers, when a referral names itself as the
+campaign with almost every visit engaged, or when a hundred-plus referral visits are all engaged.
+Search engines, direct visits, the large social and mail platforms and the design-industry referrers
+are never flagged. Flagged sources are left out of the table, the sessions total and its change, and
+listed under "Probably spam", where staff can count one again (remembered per browser). The rule
+lives in `core/spam.ts`.
+
 **Consent is measured, not inferred.** A `consent_granted` event turns the single largest cause of
 the GA4/Vercel gap into a real number. Until a site instruments it, the panel says so instead of
 guessing.
