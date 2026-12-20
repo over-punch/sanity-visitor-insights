@@ -4041,7 +4041,9 @@ describe('the per-thousand column completes its own arithmetic', () => {
 				sent: 2000, opens: 900, clicks: 120, unsubscribed: 3,
 				ordersAfter: 2, revenueAfter: 700, windowDays: 3, windowComplete: true }],
 		} as never} />)
-		expect(html).toContain('from US$700')
+		expect(html).toContain('of US$700 in orders after')
+		// "from" is the comparison word everywhere else in the tool (UX A9).
+		expect(html).not.toContain('from US$700')
 	})
 })
 

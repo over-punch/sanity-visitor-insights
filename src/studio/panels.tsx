@@ -775,8 +775,10 @@ export function OverviewPanel({ data, previous, onBrush }: {
 										<Stack space={1}>
 											<Text size={1}>{formatMoney(value, data.currency ?? null)}</Text>
 											{c.revenueAfter !== null && c.revenueAfter !== undefined && (
+												// Not "from US$834": everywhere else in the tool "from" is a comparison
+												// baseline, so "US$176 from US$834" read as a fall from 834 to 176.
 												<Text size={0} muted>
-													from {formatMoney(c.revenueAfter, data.currency ?? null)}
+													of {formatMoney(c.revenueAfter, data.currency ?? null)} in orders after
 												</Text>
 											)}
 										</Stack>
