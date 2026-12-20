@@ -4090,7 +4090,7 @@ describe('the comparison identity', () => {
 		// Below MIN_DELTA_BASE the percentage is refused, which is right — but the branch used to
 		// emit "arrow, space, empty, space, from 4".
 		const html = render(<Delta current={7} previous={4} />)
-		expect(html).toContain('too few to rate')
+		expect(html).toContain('too few for a percentage')
 		expect(html).toContain('from 4')
 	})
 })
@@ -5435,7 +5435,7 @@ describe('dataviz consistency', () => {
 		const { Delta } = await import('./Figure')
 		const html = render(<Delta current={910} previous={640} unit="money" currency="USD" previousBasis={5} />)
 		expect(html).toContain('US$640')
-		expect(html).toContain('too few to rate')
+		expect(html).toContain('too few for a percentage')
 		expect(html).not.toContain('%')
 	})
 

@@ -46,6 +46,7 @@ import {
 	finiteOrNull,
 	metricOr,
 	metricSortValue,
+	revenueComparability,
 	revenueCoversEveryOrder,
 	revenuePerThousandSent,
 	visitorsPerOrder,
@@ -219,14 +220,27 @@ export function OverviewPanel({ data, previous, onBrush }: {
 							/>
 							{/* Money, with the previous ORDER count as the evidence: a revenue percentage
 							    on five orders is as thin as an order percentage on five orders. */}
-							<Delta
-								current={metricSortValue(data.revenue)}
-								previous={metricSortValue(previous?.revenue)}
-								unit="money"
-								currency={data.currency ?? null}
-								previousBasis={metricSortValue(previous?.orders)}
-							/>
+							{revenueComparability(data, previous, formatCount).comparable && (
+								<Delta
+									current={metricSortValue(data.revenue)}
+									previous={metricSortValue(previous?.revenue)}
+									unit="money"
+									currency={data.currency ?? null}
+									previousBasis={metricSortValue(previous?.orders)}
+									basisNoun="orders"
+								/>
+							)}
 						</div>
+						{/* Withheld, and said why, when the two windows record amounts on very different
+						    shares of their orders: the change would measure the record-keeping. */}
+						{previous && !revenueComparability(data, previous, formatCount).comparable && (
+							<Text size={0} muted>
+								Not compared with the earlier window: amounts are recorded on{' '}
+								{revenueComparability(data, previous, formatCount).nowCover} now but{' '}
+								{revenueComparability(data, previous, formatCount).thenCover} then, so a change would
+								mostly reflect which orders carry an amount.
+							</Text>
+						)}
 						{/* The rank, beside the change rather than instead of it.
 						
 						    A percentage on these counts is the part that misleads — seven orders
@@ -815,7 +829,9 @@ function Verdict({ data, previous }: { data: MeasurementHealthData; previous?: M
 		else parts.push(`${label} ${change > 0 ? 'up' : 'down'} ${formatPercent(Math.abs(change), 0)}`)
 	}
 
-	say('Revenue', data.revenue, previous?.revenue, 'money')
+	// Revenue is compared only when both windows record amounts on a similar share of their orders.
+	if (revenueComparability(data, previous).comparable) say('Revenue', data.revenue, previous?.revenue, 'money')
+	else say('Revenue', data.revenue, undefined, 'money')
 	// Orders, between the two. At single-digit volumes this is the least noisy business signal the
 	// tool has, and the verdict omitted it while finding room for a clause about GA4's health.
 	say('Orders', data.orders, previous?.orders, 'count')

@@ -526,12 +526,15 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 			 * a measured figure. Any missing total makes the sum an undercount, so the threshold is
 			 * one, and the note carries the ratio rather than a vague warning.
 			 */
+			// No `coveredFrom` for a gap in order amounts: that field dates a tracking start, and
+			// passing the range's own start made the badge read "From 21 Nov only" on a range
+			// beginning 21 Nov, which says nothing. Without it the badge reads "Some orders only".
 			revenue = counts.revenue === null
-				? unavailable('not_applicable', 'No order total field is configured for this site')
+				? unavailable('not_applicable', 'This site\u2019s orders do not record an amount.')
 				: counts.ordersMissingTotal > 0
 					? partial(
 						counts.revenue,
-						range.start,
+						'',
 						`Covers ${counts.total - counts.ordersMissingTotal} of ${counts.total} counted orders — the rest carry no amount, so real revenue is higher.`,
 					)
 					: ok(counts.revenue)

@@ -2281,6 +2281,9 @@ describe('revenue says when it covers only some of the orders', () => {
 		expect(data.revenue.status).toBe('partial')
 		if (data.revenue.status === 'partial') {
 			expect(data.revenue.note).toContain('11 of 69')
+			// No start date: the gap is in order amounts, not in when tracking began, so the badge
+			// must read "Some orders only" rather than "From <range start> only".
+			expect(data.revenue.coveredFrom).toBeFalsy()
 		}
 	})
 

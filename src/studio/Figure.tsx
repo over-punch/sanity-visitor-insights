@@ -67,6 +67,8 @@ const REASON_TEXT: Record<UnavailableReason, string> = {
 
 /** Props for Delta. */
 export interface DeltaProps {
+	/** What `previousBasis` counts, e.g. "orders", printed when the percentage is withheld. */
+	basisNoun?: string
 	/** This period's value, or null when it could not be measured. */
 	current: number | null
 	/** The previous equivalent period's value, or null when there is no comparison. */
@@ -113,7 +115,7 @@ export interface DeltaProps {
  */
 export const MIN_DELTA_BASE = 25
 
-export function Delta({ current, previous, riseIsGood = true, unit = 'count', currency = null, previousBasis }: DeltaProps): React.ReactElement | null {
+export function Delta({ current, previous, riseIsGood = true, unit = 'count', currency = null, previousBasis, basisNoun }: DeltaProps): React.ReactElement | null {
 	// isFinite, not a null check. An older API route sends undefined for a field it does not know
 	// about, and a NaN can reach here from a division the server got wrong — both pass `!== null`
 	// and render "NaN%" beside a confident arrow.
@@ -181,7 +183,15 @@ export function Delta({ current, previous, riseIsGood = true, unit = 'count', cu
 			<span style={baselineStyle}> from {baseline}</span>
 			{/* Said, rather than left as a gap after the arrow. `magnitude` is empty exactly when the
 			    baseline is too small to carry a percentage, and "↑  from 4" read as a bug. */}
-			{tooFewToRate && <span style={baselineStyle}> · too few to rate</span>}
+			{/* Says what there are too few of. "too few to rate" beside a tripling of revenue read as
+			    "this figure is unreliable" rather than "the earlier window had few orders". */}
+			{tooFewToRate && (
+				<span style={baselineStyle}>
+					{basisNoun && previousBasis !== undefined && previousBasis !== null && Number.isFinite(previousBasis)
+						? ` (${formatCount(evidence)} ${basisNoun} then, too few for a percentage)`
+						: ' (too few for a percentage)'}
+				</span>
+			)}
 		</span>
 	)
 }

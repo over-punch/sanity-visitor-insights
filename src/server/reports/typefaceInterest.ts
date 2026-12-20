@@ -334,7 +334,7 @@ export async function typefaceInterest(input: TypefaceInterestInput): Promise<Ty
 		const familyRevenue = revenue?.get(family)
 		const revenueMetric: MetricValue = revenue === null
 			? ordersMeasured
-				? unavailable('not_applicable', 'No order total field is configured for this site')
+				? unavailable('not_applicable', 'This site\u2019s orders do not record an amount.')
 				: unavailable('source_error', 'Your orders could not be read for this range')
 			: familyRevenue === undefined
 				? unavailable('not_instrumented', 'No order for this family carried a total')

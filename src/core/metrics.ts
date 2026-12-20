@@ -80,6 +80,52 @@ export function revenueCoversEveryOrder(data: MeasurementHealthData): boolean {
 }
 
 /**
+ * How far two revenue figures may differ in coverage — the share of counted orders carrying an
+ * amount — before comparing them says more about the record-keeping than the takings. 0–1.
+ */
+export const MAX_COVERAGE_GAP = 0.1
+
+/** Whether two windows' revenue can be compared, and how much of each window's orders it covers. */
+export interface RevenueComparability {
+	comparable: boolean
+	/** "25 of 26 orders" for this window, or null when unknown. */
+	nowCover: string | null
+	/** The same for the comparison window. */
+	thenCover: string | null
+}
+
+/**
+ * Whether this window's revenue can be compared with the comparison window's.
+ *
+ * Revenue sums only the orders that carry an amount. At Darden most older orders predate the
+ * amount field, so a "Last year" window covers a small share of its orders while this one covers
+ * nearly all of them — and "Revenue up" in the largest type on the default tab was mostly "more
+ * orders now record an amount". Comparable only when both windows' coverage is known and within
+ * MAX_COVERAGE_GAP of each other. Unknown coverage on either side (an older route) is not refused:
+ * there is nothing to say it differs, and the partial badge still says what each figure covers.
+ *
+ * @param now - this window's payload
+ * @param then - the comparison window's payload
+ * @param formatCount - how to print the counts
+ */
+export function revenueComparability(
+	now: Pick<MeasurementHealthData, 'orders' | 'ordersWithTotal'>,
+	then: Pick<MeasurementHealthData, 'orders' | 'ordersWithTotal'> | undefined,
+	formatCount: (value: number) => string = (value) => String(value),
+): RevenueComparability {
+	const cover = (data: Pick<MeasurementHealthData, 'orders' | 'ordersWithTotal'> | undefined) => {
+		const counted = metricSortValue(data?.orders)
+		const withTotal = finiteOrNull(data?.ordersWithTotal)
+		if (counted === null || withTotal === null || counted <= 0) return null
+		return { share: Math.min(1, withTotal / counted), text: `${formatCount(withTotal)} of ${formatCount(counted)} orders` }
+	}
+	const a = cover(now)
+	const b = cover(then)
+	if (!a || !b) return { comparable: true, nowCover: a?.text ?? null, thenCover: b?.text ?? null }
+	return { comparable: Math.abs(a.share - b.share) <= MAX_COVERAGE_GAP, nowCover: a.text, thenCover: b.text }
+}
+
+/**
  * What a campaign's following days took, per thousand addresses it went to.
  *
  * Per thousand rather than per send because a foundry mails thousands against a handful of orders:
