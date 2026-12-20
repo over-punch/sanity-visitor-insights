@@ -1706,10 +1706,9 @@ export function RatioFigure({
 						aria-pressed={showParts}
 						// Named for what it reveals, not "toggle": a reader should know what they will
 						// get before pressing, and the label is the only thing telling them.
-						aria-label={showParts ? 'Show the rate' : 'Show the counts behind this rate'}
-						onClick={() => setShowParts((was) => !was)}
+												onClick={() => setShowParts((was) => !was)}
 					>
-						{showParts ? 'rate' : 'counts'}
+						{showParts ? 'Show the rate' : 'Show the sums'}
 					</button>
 				)}
 			</div>

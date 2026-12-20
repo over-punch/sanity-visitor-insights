@@ -12,9 +12,9 @@ export interface GlossaryTerm {
 
 /** Shared definitions, so the same word means the same thing on every tab. */
 const TERMS: Record<string, GlossaryTerm> = {
-	ga4: { term: 'Google Analytics (GA4)', meaning: 'The tracking script on the site. It only sees visitors who accept cookies and do not block it, so its counts run low.' },
-	vercel: { term: 'Vercel', meaning: 'The company that hosts the site. It counts every page view without cookies, so its numbers are higher and closer to reality.' },
-	traffic: { term: 'Traffic', meaning: 'Page views counted by Vercel (the host). Not comparable with Sessions, which Google Analytics counts differently.' },
+	ga4: { term: 'Google Analytics', meaning: 'The tracking script on the site. It only sees visitors who accept cookies and do not block it, so its counts run low.' },
+	vercel: { term: 'The website\u2019s own count', meaning: 'Pageviews and visitors counted by the company that hosts the site, without cookies. Its numbers are higher and closer to reality.' },
+	traffic: { term: 'Traffic', meaning: 'Pageviews counted by the website itself. Not comparable with Sessions, which Google Analytics counts differently.' },
 	session: { term: 'Session', meaning: 'One visit: a person arriving and looking around until they leave or go quiet for 30 minutes. Counted by Google Analytics.' },
 	engaged: { term: 'Engaged', meaning: 'A visit that lasted over 10 seconds, viewed two or more pages, or did something such as add to cart.' },
 	channel: { term: 'Channel', meaning: 'How a visit arrived, grouped by Google Analytics: search, social, email, another website (referral) or typing the address (direct).' },

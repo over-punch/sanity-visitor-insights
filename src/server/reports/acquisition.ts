@@ -180,7 +180,7 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 
 	// Sampling was captured from the response and then never shown, so a sampled report rendered
 	// with the same authority as an exact one.
-	if (report.sampled) notices?.push('GA4 answered this acquisition report from a sample, so the session counts are estimates.')
+	if (report.sampled) notices?.push('Google Analytics answered this report from a sample, so the session counts are estimates.')
 
 	// The raw GA4 dimensions per row, kept for the join below.
 	//
@@ -259,7 +259,7 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 		// claim as one computed from a complete one, and combining the two silently would let a
 		// caveat that applies to half the arithmetic go unstated.
 		if (purchaseReport.sampled) {
-			notices?.push('GA4 answered the purchase-attribution query from a sample, so the revenue split is approximate even before its own coverage is considered.')
+			notices?.push('Google Analytics answered from a sample, so the revenue split by source is approximate.')
 		}
 		if (purchaseReport.thresholded || purchaseReport.rowCount > purchaseReport.rows.length) {
 			/*
@@ -275,7 +275,7 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 			 * truncated, and the same one the session denominator makes.
 			 */
 			purchasesTruncated = true
-			notices?.push('GA4 withheld or truncated some attributed purchases, so revenue cannot be split by channel for this range. Choose a shorter range or a narrower window.')
+			notices?.push('Google Analytics held back some purchases, so revenue cannot be split by channel for this range. Choose a shorter range or a narrower window.')
 		}
 
 		for (const row of purchaseReport.rows) {
@@ -289,7 +289,9 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 	} catch (error) {
 		// Named, not swallowed. A silently absent column is indistinguishable from a channel that
 		// sold nothing, which is the confusion this whole package exists to prevent.
-		notices?.push(`GA4 would not report purchases by source, so revenue could not be split by channel: ${error instanceof Error ? error.message : 'unknown error'}`)
+		// The technical reason goes to the log; staff get the consequence.
+		console.warn('Visitor insights: purchases-by-source query failed:', error instanceof Error ? error.message : 'unknown error')
+		notices?.push('Google Analytics would not report purchases by source this time, so revenue could not be split by channel.')
 	}
 
 	if (purchasesAvailable) {

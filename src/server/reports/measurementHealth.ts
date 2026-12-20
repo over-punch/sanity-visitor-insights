@@ -19,7 +19,7 @@
  */
 
 import type { CrossSourceDay, EmailCampaign, MeasurementHealthData, TimelineEvent } from '../../reportData'
-import { SEND_WINDOW_DAYS, daysBetween, provisionalDates, shiftDays } from '../../core/ranges'
+import { SEND_WINDOW_DAYS, daysBetween, provisionalDates, readableDate, shiftDays } from '../../core/ranges'
 
 /**
  * Every ISO date from start to end, inclusive.
@@ -133,7 +133,7 @@ function interpret(ga4Views: MetricValue, vercelViews: MetricValue, shortfall: n
 	}
 
 	if (consent.status === 'unavailable') {
-		return `${base} How much of that is consent refusal cannot be measured until the consent_granted event is instrumented, so the difference is currently unexplained rather than attributed.`
+		return `${base} How much of that is people declining cookies cannot be measured until the website records when someone accepts them, so the difference is unexplained for now.`
 	}
 
 	/*
@@ -407,7 +407,7 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 				input.notices?.push('Google Analytics held back some small figures for privacy in this range, so its counts here may be a little low.')
 			}
 			if (views?.sampled || sessions?.sampled) {
-				input.notices?.push('GA4 answered from a sample, so its pageview and session figures are estimates — treat a small gap against Vercel as noise.')
+				input.notices?.push('Google Analytics answered from a sample, so its pageview and session figures are estimates — treat a small gap against the website\u2019s own count as noise.')
 			}
 
 			ga4Purchases = purchases ? sumFirstMetric(purchases) : null
@@ -448,7 +448,7 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 				// an event they already have.
 				consentRate = unavailable('source_error', 'GA4 reported no users in this range, so there is nothing to divide by')
 			} else if (consentCoverage.status === 'partial') {
-				consentRate = unavailable('before_cutover', `Instrumented from ${consentCoverage.cutover}`)
+				consentRate = unavailable('before_cutover', `Tracked from ${readableDate(consentCoverage.cutover ?? "")}`)
 			}
 		} catch (e) {
 			console.error('Visitor insights: GA4 measurement-health query failed:', (e as Error).message)
@@ -479,7 +479,7 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 			vercelByDate = result.byDate
 			vercelIncompleteWindows = result.incompleteWindows ?? 0
 			if (vercelIncompleteWindows > 0) {
-				input.notices?.push('Part of Vercel\u2019s daily series did not load, so the day-by-day comparison is switched off for this range. The range totals are unaffected.')
+				input.notices?.push('Part of the website\u2019s own day-by-day count did not load, so the day-by-day comparison is switched off for this range. The range totals are unaffected.')
 			}
 		} catch (e) {
 			console.error('Visitor insights: Vercel query failed:', (e as Error).message)
@@ -655,7 +655,7 @@ export async function measurementHealth(input: MeasurementHealthInput): Promise<
 
 	// Every day in the window is still settling, so the ratio below is the artefact, not a finding.
 	if (settledShortfall === null && vercelIsDaily && unsettled.size >= daysInRange(range)) {
-		input.notices?.push('Every day in this range is still being processed by Google Analytics, so the comparison against Vercel reads far worse than it is. Choose a range that ends before yesterday.')
+		input.notices?.push('Every day in this range is still being processed by Google Analytics, so the comparison against the website\u2019s own count reads far worse than it is. Choose a range that ends before yesterday.')
 	}
 
 	const shortfallRatio = settledShortfall !== null

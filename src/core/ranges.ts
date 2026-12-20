@@ -205,8 +205,9 @@ export function provisionalNotice(range: DateRange, now: Date = new Date()): str
 	const dates = provisionalDates(range, now)
 	if (dates.length === 0) return null
 
-	const from = dates[0]
-	return `GA4 has not finished processing ${from} onwards; those figures are provisional and will rise.`
+	// "19 Dec", the date style the rest of the page uses, not "2026-12-19" (UX A11).
+	const from = readableDate(dates[0] as string, false)
+	return `Google Analytics takes about two days to catch up. Its figures from ${from} onwards are incomplete and will go up.`
 }
 
 /** Why a custom range was refused, in words a reader can act on. */
@@ -272,3 +273,16 @@ export function resolveCustomRange(
  * never claim the same order.
  */
 export const SEND_WINDOW_DAYS = 3
+
+/**
+ * A `YYYY-MM-DD` date as staff read it: "31 Aug 2026", or "31 Aug" without the year. For text the
+ * server writes into notices and reasons, which used to carry ISO dates (UX A11).
+ *
+ * @param iso - the date
+ * @param withYear - whether to include the year (default true)
+ */
+export function readableDate(iso: string, withYear = true): string {
+	const date = new Date(`${iso}T00:00:00Z`)
+	if (Number.isNaN(date.getTime())) return iso
+	return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(date)
+}

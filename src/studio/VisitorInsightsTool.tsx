@@ -672,7 +672,7 @@ export function ReadyReport({
 					    It compiled, it type-checked, and no test mounted this component. */}
 					{envelope.comparison && COMPARED_TABS.includes(tabId) && (
 						<Text size={0} style={{ color: COMPARISON_TEXT }}>
-							Changes are against {envelope.comparison.range.start} to {envelope.comparison.range.end},
+							Changes are against {formatFullDate(envelope.comparison.range.start)} to {formatFullDate(envelope.comparison.range.end)},
 							{/* Named, not implied. Once the baseline can be chosen, a sentence that says
 							    only "the equivalent window" leaves the reader to work out which one is in
 							    force from the dates — and a year-ago comparison misread as last month's
@@ -681,7 +681,7 @@ export function ReadyReport({
 								? ' the same window a year earlier.'
 								: ' the equivalent window immediately before this one.'}
 							{envelope.comparison.provisional && (
-								<> This window&rsquo;s last days are still being processed by GA4, so changes read low.</>
+								<> Google Analytics takes about two days to catch up, so the last days of this window read low.</>
 							)}
 						</Text>
 					)}
@@ -1188,7 +1188,7 @@ export function VisitorInsightsTool(props: VisitorInsightsToolComponentProps): R
 							    two-year cap. */}
 							Showing {custom.start} to {custom.end} ({daysBetween(custom.start, custom.end)} days).
 							{daysBetween(custom.start, custom.end) < 14 && (
-								<> Short windows lose GA4&rsquo;s low-count rows, so the source and typeface
+								<> Short windows lose Google Analytics&rsquo; low-count rows, so the source and typeface
 								lists will be shorter than reality.</>
 							)}
 						</Text>

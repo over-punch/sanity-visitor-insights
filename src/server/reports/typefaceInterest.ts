@@ -23,6 +23,7 @@ import type { SiteAnalyticsConfig } from '../../core/siteConfig'
 import { applyCoverage, coverageForAny } from '../../core/cutover'
 import { eventNamesFilter, type Ga4Client, type Ga4Report } from '../ga4'
 import { countLibraryCoverage, countLicenceTiers, countOrdersByTypeface, countStyleDemand, orderQueryOptions, type LicenceTier, type SanityQueryClient } from '../orders'
+import { readableDate } from '../../core/ranges'
 
 /** How long the whole-history style figures are reused, in milliseconds. They move by one order at a time. */
 const HISTORY_TTL_MS = 30 * 60 * 1000
@@ -256,7 +257,7 @@ export async function typefaceInterest(input: TypefaceInterestInput): Promise<Ty
 				return unavailable('outage', 'Not recorded for part of this range')
 			}
 			if (coverage.status === 'none' && coverage.reason === 'before_cutover') {
-				return unavailable('before_cutover', coverage.cutover ? `Instrumented from ${coverage.cutover}` : undefined)
+				return unavailable('before_cutover', coverage.cutover ? `Tracked from ${readableDate(coverage.cutover)}` : undefined)
 			}
 			return unavailable('not_instrumented')
 		}
@@ -368,7 +369,7 @@ export async function typefaceInterest(input: TypefaceInterestInput): Promise<Ty
 	})
 
 	if (anySampled) {
-		input.notices?.push('GA4 answered the typeface breakdown from a sample, so these counts are estimates.')
+		input.notices?.push('Google Analytics answered the typeface breakdown from a sample, so these counts are estimates.')
 	}
 
 	// The licence mix. Exact, Sanity-only, and unaffected by whatever GA4 is doing — which makes it

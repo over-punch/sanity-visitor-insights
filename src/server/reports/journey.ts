@@ -234,7 +234,7 @@ export async function journey(
 	if (funnel) {
 		try {
 			if (funnel.sampled) {
-				notices?.push('GA4 answered this funnel from a sample, so the step counts are estimates.')
+				notices?.push('Google Analytics answered this funnel from a sample, so the step counts are estimates.')
 			}
 
 			// Matched by name rather than by position: GA4 echoes the names it was given, and a

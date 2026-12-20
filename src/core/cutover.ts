@@ -18,6 +18,7 @@
 
 import type { DateRange, MetricValue } from '../types'
 import { unavailable, partial } from '../types'
+import { readableDate } from './ranges'
 
 /** An event that predates this work — long-running, with no start discontinuity to mark. */
 export const PREEXISTING = 'preexisting' as const
@@ -158,7 +159,7 @@ export function applyCoverage(count: number | null, coverage: Coverage): MetricV
 		}
 		return unavailable(
 			coverage.reason === 'before_cutover' ? 'before_cutover' : 'not_instrumented',
-			coverage.cutover ? `Instrumented from ${coverage.cutover}` : undefined,
+			coverage.cutover ? `Tracked from ${readableDate(coverage.cutover)}` : undefined,
 		)
 	}
 

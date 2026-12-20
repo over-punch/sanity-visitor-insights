@@ -105,3 +105,31 @@ export function describeTimezone(timezone: string): string {
 	const city = timezone.split('/').pop()?.replace(/_/g, ' ')
 	return city ? `${city} time` : timezone
 }
+
+/** Google Analytics' own placeholder values, in staff words (UX A11). Keys are lower case. */
+export const READABLE_BUCKETS: Readonly<Record<string, string>> = {
+	'(direct)': 'Typed the address or a bookmark',
+	'(not set)': 'Unknown',
+	'(referral)': 'Link from another site',
+	'(organic)': 'Search',
+	'(none)': '—',
+	'(other)': 'Other',
+	'(data not available)': 'Unknown',
+	unassigned: 'Unknown',
+	'smart tv': 'Smart TV',
+	desktop: 'Desktop',
+	mobile: 'Mobile',
+	tablet: 'Tablet',
+}
+
+/**
+ * A Google Analytics value as staff should read it: placeholders like "(direct)" become words,
+ * anything else is returned unchanged. For DISPLAY only — keys, filters and exports keep the raw
+ * value so they still match Google Analytics.
+ *
+ * @param value - the raw dimension value
+ */
+export function readableBucket(value: string | null | undefined): string {
+	if (value === null || value === undefined) return '—'
+	return READABLE_BUCKETS[value.trim().toLowerCase()] ?? value
+}

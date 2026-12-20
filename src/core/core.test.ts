@@ -213,7 +213,9 @@ describe('ranges', () => {
 	it('warns when a range includes days GA4 has not finished processing', () => {
 		const now = new Date('2026-08-26T12:00:00Z')
 		const range = resolveRange('week', 'UTC', now)
-		expect(provisionalNotice(range, now)).toContain('provisional')
+		expect(provisionalNotice(range, now)).toContain('incomplete and will go up')
+		// A readable date, never ISO.
+		expect(provisionalNotice(range, now)).not.toMatch(/\d{4}-\d{2}-\d{2}/)
 	})
 
 	it('stays silent when the range ends before the processing lag', () => {
@@ -651,5 +653,14 @@ describe('site caveats', () => {
 		expect(readsAsDeveloperNote('Mailing-list sign-ups are counted about twice.')).toBe(false)
 		const problems = validateSiteConfig({ siteId: 's', label: 'S', orders: { documentType: 'order', typefacesField: null }, eventCutovers: {}, caveats: [{ text: 'x', reports: ['nope' as never] }] })
 		expect(problems.some((p) => p.field === 'caveats')).toBe(true)
+	})
+})
+
+describe('dates the server writes for staff', () => {
+	it('reads "31 Aug 2026", never ISO', async () => {
+		const { readableDate } = await import('./ranges')
+		expect(readableDate('2026-08-31')).toBe('31 Aug 2026')
+		expect(readableDate('2026-08-31', false)).toBe('31 Aug')
+		expect(readableDate('not a date')).toBe('not a date')
 	})
 })

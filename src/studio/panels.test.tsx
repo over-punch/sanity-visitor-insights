@@ -263,7 +263,7 @@ describe('JourneyPanel', () => {
 		}
 
 		const html = render(<JourneyPanel data={tracked} />)
-		expect(html).toContain('Followed visitor by visitor')
+		expect(html).toContain('Each step counts only people who also did the step before')
 		// A real sequence is not a caveat, so it must not be dressed as one.
 		expect(html).not.toContain('caution')
 		expect(html).toContain('did not continue')
@@ -331,7 +331,7 @@ describe('AcquisitionPanel', () => {
 		expect(html).toContain('Design')
 		expect(html).toContain('No source')
 		// Withheld rows must be admitted, or the list reads as exhaustive.
-		expect(html).toContain('withheld')
+		expect(html).toContain('held back')
 	})
 
 	it('links a real referrer host, and does not link GA4 buckets', () => {
@@ -550,8 +550,8 @@ describe('DiagnosticsPanel', () => {
 		)
 		// Scoped wording. "Everything checked out" was a blanket endorsement covering statistical
 		// validity, sampling and small denominators that these plumbing checks never test.
-		expect(html).toContain('Configuration and credentials check out')
-		expect(html).toContain('not whether the figures are worth trusting')
+		expect(html).toContain('The setup looks right')
+		expect(html).toContain('not whether every figure is complete')
 	})
 })
 
@@ -1032,7 +1032,7 @@ describe('capture model rendering', () => {
 		expect(html).toContain('capturing purchases far better')
 		// Both estimates shown side by side rather than averaged into one number.
 		expect(html).toContain('Checked against your orders')
-		expect(html).toContain('Checked against Vercel')
+		expect(html).toContain('Checked against the website’s own count')
 		expect(html).toContain('caution')
 	})
 
@@ -1042,7 +1042,7 @@ describe('capture model rendering', () => {
 				data={{ ...base, capture: { estimates: [], rate: null, low: null, high: null, discrepancy: null }, estimatedSessions: unavailable('not_applicable') } as never}
 			/>,
 		)
-		expect(html).not.toContain('How much GA4 is seeing')
+		expect(html).not.toContain('How much Google Analytics is seeing')
 	})
 })
 
@@ -1075,7 +1075,7 @@ describe('CrossSourceTimeline', () => {
 		// Two peer lines made the reader reconcile before getting an answer, and GA4 is not a
 		// competing estimate of pageviews — it is a lossy subset of them.
 		const html = render(<OverviewPanel data={base as never} />)
-		expect(html).toContain('Everything, on one time axis')
+		expect(html).toContain('Day by day')
 		expect(html).toContain('Pageviews')
 		expect(html).toContain('Revenue')
 		expect(html).toContain('Each row has its own scale')
@@ -1100,9 +1100,9 @@ describe('CrossSourceTimeline', () => {
 		const html = render(<OverviewPanel data={base as never} />)
 		// The alarm, in the two places that state it without scaling with traffic.
 		expect(html).toContain('Share Google Analytics saw')
-		expect(html).toMatch(/GA4 missed [\d,]+ pageviews/)
+		expect(html).toMatch(/Google Analytics missed [\d,]+ pageviews/)
 		// And the lossier source's own line is still drawn, which is what the detector reads.
-		expect(html).toContain('Seen by GA4')
+		expect(html).toContain('Seen by Google Analytics')
 	})
 
 	it('draws no filled area between the two sources', () => {
@@ -1145,11 +1145,11 @@ describe('CrossSourceTimeline', () => {
 		// on DataHealthPanel, which never renders it under any input — so the assertion could not
 		// fail and the >= 3 guard was untested.
 		const html = render(<OverviewPanel data={{ ...base, crossSource: base.crossSource.slice(0, 2) } as never} />)
-		expect(html).not.toContain('Everything, on one time axis')
+		expect(html).not.toContain('Day by day')
 	})
 
 	it('renders the timeline once there are three days', () => {
-		expect(render(<OverviewPanel data={base as never} />)).toContain('Everything, on one time axis')
+		expect(render(<OverviewPanel data={base as never} />)).toContain('Day by day')
 	})
 })
 
@@ -1210,7 +1210,7 @@ describe('the chart says in words what it draws', () => {
 		// The region was drawn to scale and described only in the abstract, so the two facts it
 		// exists to convey were available solely by squinting at a pale fill.
 		const html = render(<OverviewPanel data={data as never} />)
-		expect(html).toMatch(/GA4 missed [\d,]+ pageviews over this period/)
+		expect(html).toMatch(/Google Analytics missed [\d,]+ pageviews over this period/)
 		expect(html).toContain('the gap was widest on')
 	})
 
@@ -1305,7 +1305,7 @@ describe('panel structure', () => {
 				diagnostics={{ verdict: 'pass', checks: [{ id: 'a', label: 'GA4 reachable', status: 'pass', detail: 'ok' }] } as never}
 			/>,
 		)
-		expect(html).toContain('Configuration')
+		expect(html).toContain('Is the tracking set up right?')
 		expect(html).toContain('GA4 reachable')
 	})
 })
@@ -1334,7 +1334,7 @@ describe('brushing and details on demand', () => {
 		const html = render(<OverviewPanel data={base as never} />)
 		expect(html).toContain('<details')
 		expect(html).toContain('Show these figures as a table')
-		expect(html).toContain('Seen by GA4')
+		expect(html).toContain('Seen by Google Analytics')
 	})
 
 	it('advertises brushing only when something can receive it', () => {
@@ -1802,7 +1802,7 @@ describe('disagreement is a quantity, not only a shaded area', () => {
 			})),
 			timelineEvents: [],
 		} as never} />)
-		expect(html).toContain('Missed by GA4')
+		expect(html).toContain('Missed by Google Analytics')
 		expect(html).toContain('Share Google Analytics saw')
 		// The collapsed day: 300 - 20 missed, at 7% coverage.
 		expect(html).toContain('280')
@@ -2801,8 +2801,8 @@ describe('the typeface table says which columns are already exact', () => {
 		// five, and two of these four columns come from the order book. Following that instruction
 		// across the whole table multiplies real revenue fivefold.
 		const html = render(<TypefaceInterestPanel data={data as never} />)
-		expect(html).toContain('Viewed (GA4)')
-		expect(html).toContain('Tested (GA4)')
+		expect(html).toContain('Viewed (Google Analytics)')
+		expect(html).toContain('Tested (Google Analytics)')
 		expect(html).toContain('Bought (orders)')
 		expect(html).toContain('Revenue (orders)')
 	})
@@ -3201,7 +3201,7 @@ describe('section hierarchy and progressive disclosure', () => {
 				diagnostics={{ checks: [{ key: 'ga4', label: 'GA4 credentials', status: 'pass', detail: 'Configured' }] } as never}
 			/>,
 		)
-		expect(html).toContain('Configuration')
+		expect(html).toContain('Is the tracking set up right?')
 		expect(html).toContain('GA4 credentials')
 	})
 })
@@ -3315,8 +3315,10 @@ describe('the funnel breakdown', () => {
 
 	it('says in words when the segments differ by a multiple', () => {
 		const html = render(<JourneyPanel data={journey([desktop, mobile]) as never} />)
-		expect(html).toContain('times worse')
-		expect(html).toContain('describes neither')
+		// Whole percentages, both segments named, and no blame (UX A11).
+		expect(html).toContain('Read the two separately')
+		expect(html).not.toContain('times worse')
+		expect(html).not.toMatch(/\d+\.\d+% of visitors went on/)
 	})
 
 	it('says nothing when the segments merely differ', () => {
@@ -3575,7 +3577,7 @@ describe('the shortfall drawn as containment', () => {
 		// Two peer bars scaled to the larger meant Vercel was ALWAYS full width — no information —
 		// and a caption had to explain that the other was a subset rather than a rival.
 		const html = render(<DataHealthPanel data={health(2356, 475) as never} />)
-		expect(html).toContain('Pageviews Vercel counted')
+		expect(html).toContain('Pageviews the website counted')
 		expect(html).toContain('Seen by Google Analytics')
 		// The remainder is the quantity the reader came for, stated rather than left to subtract.
 		expect(html).toContain('1,881')
@@ -3609,7 +3611,7 @@ describe('the shortfall drawn as containment', () => {
 		// verbatim the defect ContainmentBar replaced.
 		const html = render(<DataHealthPanel data={health(100, 140) as never} />)
 		expect(html).toContain('Pageviews Google Analytics counted')
-		expect(html).toContain('Also counted by Vercel')
+		expect(html).toContain('Also counted by the website')
 		expect(html).toContain('collection started after this range began')
 	})
 
@@ -3624,7 +3626,7 @@ describe('the shortfall drawn as containment', () => {
 		// outside the fold: that is what makes folding legal in a package whose founding rule is
 		// that a caveat sits beside its figure.
 		expect(html).toContain('Order statuses in this range')
-		expect(html).toContain('Use these values to set which statuses count as a sale')
+		expect(html).toContain('Your web developer uses these to choose which statuses count as a sale')
 		expect(html).toContain('aria-expanded="false"')
 		// And the chart itself is genuinely absent rather than merely hidden.
 		expect(html).not.toContain('Orders in this range')
@@ -3808,7 +3810,7 @@ describe('Data health answers before it argues', () => {
 
 	it('still renders everything it did before, just in a different order', () => {
 		const html = render(<DataHealthPanel data={data as never} diagnostics={diagnostics as never} />)
-		for (const marker of ['Pageviews, source against source', 'How much GA4 is seeing',
+		for (const marker of ['Pageviews, source against source', 'How much Google Analytics is seeing',
 			'Order statuses in this range', 'GA4 credentials']) {
 			expect(html).toContain(marker)
 		}
@@ -3987,7 +3989,7 @@ describe('turning a ratio over', () => {
 	it('shows the rate by default, with a control to see its counts', () => {
 		const html = render(<RatioFigure value={337} format={(v) => formatCount(v)} parts={parts} />)
 		expect(html).toContain('337')
-		expect(html).toContain('counts')
+		expect(html).toContain('Show the sums')
 		// The parts are not on screen until asked for — the ratio is the headline.
 		expect(html).not.toContain('2,356')
 	})
@@ -3996,7 +3998,9 @@ describe('turning a ratio over', () => {
 		// A reader should know what they will get before pressing; the label is the only thing
 		// telling them.
 		const html = render(<RatioFigure value={337} format={(v) => formatCount(v)} parts={parts} />)
-		expect(html).toContain('Show the counts behind this rate')
+		// The visible words ARE the name now (WCAG 2.5.3): no aria-label that says something else.
+		expect(html).toContain('>Show the sums</button>')
+		expect(html).not.toContain('aria-label="Show the counts')
 	})
 
 	it('offers no control when the ratio could not be computed', () => {
@@ -4245,7 +4249,7 @@ describe('the legend is drawn in the same ink as the chart', () => {
 		const html = render(<OverviewPanel data={withShortfall as never} />)
 		// The legend's own phrasing. Bare "Seen by GA4" is also a column header in the table below
 		// the chart, so asserting that alone passed even with the legend entry deleted.
-		expect(html).toContain('Seen by GA4 \u2014 the dashed line')
+		expect(html).toContain('Seen by Google Analytics \u2014 the dashed line')
 	})
 
 	it('draws that key in the colour the line is drawn in', () => {
@@ -4341,7 +4345,7 @@ describe('a caption does not explain a number that is not there', () => {
 
 	it('drops the Vercel caption when Vercel did not answer', () => {
 		const html = render(<OverviewPanel data={missing as never} />)
-		expect(html).not.toContain('from Vercel’s own counter')
+		expect(html).not.toContain('from the website’s own counter')
 	})
 
 	it('drops the mailing-list caption on a site with no Mailchimp', () => {
@@ -4351,7 +4355,7 @@ describe('a caption does not explain a number that is not there', () => {
 
 	it('drops the visitor caption when there is no visitor count', () => {
 		const html = render(<OverviewPanel data={missing as never} />)
-		expect(html).not.toContain('some are bots or the same person twice')
+		expect(html).not.toContain('some visitors are bots or people who came back')
 	})
 
 	it('keeps each caption when its own figure is there', () => {
@@ -4361,9 +4365,9 @@ describe('a caption does not explain a number that is not there', () => {
 			audience: ok(4210), audienceGrowth: ok(108),
 		}
 		const html = render(<OverviewPanel data={present as never} />)
-		expect(html).toContain('from Vercel’s own counter')
+		expect(html).toContain('from the website’s own counter')
 		expect(html).toContain('Everyone subscribed today')
-		expect(html).toContain('some are bots or the same person twice')
+		expect(html).toContain('some visitors are bots or people who came back')
 	})
 })
 
@@ -4459,8 +4463,8 @@ describe('a caption needs a figure to be about', () => {
 
 	it('says nothing about Vercel when the route never sent a Vercel figure', () => {
 		const html = render(<OverviewPanel data={noRouteFields as never} />)
-		expect(html).not.toContain('from Vercel’s own counter')
-		expect(html).not.toContain('some are bots or the same person twice')
+		expect(html).not.toContain('from the website’s own counter')
+		expect(html).not.toContain('some visitors are bots or people who came back')
 	})
 
 	it('says nothing about the mailing list when the route never sent one', () => {
@@ -5524,5 +5528,32 @@ describe('the over-count sentence offers causes rather than a diagnosis (UX A7)'
 		} as never} />)
 		expect(html).toContain('start counting on different dates')
 		expect(html).not.toContain('a tag firing twice rather than extra traffic')
+	})
+})
+
+describe('the setup checks give staff a verdict and keep the checks for a developer (UX A11)', () => {
+	it('says what to do in plain words and puts the check list behind a disclosure', () => {
+		const html = render(<DiagnosticsPanel data={{
+			verdict: 'fail',
+			checks: [{ id: 'tz', label: 'Timezone matches', status: 'fail', detail: 'x', remedy: 'Set ga4.timezone to the property timezone' }],
+		} as never} />)
+		expect(html).toContain('needs your web developer')
+		expect(html).not.toMatch(/\d+ failing, \d+ worth a look/)
+		const details = html.indexOf('<details>')
+		expect(details).toBeGreaterThan(-1)
+		expect(html.indexOf('Set ga4.timezone')).toBeGreaterThan(details)
+		expect(html).toContain('Details for your web developer')
+	})
+})
+
+describe('Google Analytics placeholder values read as words (UX A11)', () => {
+	it('turns bracketed buckets into staff words and leaves real names alone', async () => {
+		const { readableBucket } = await import('./format')
+		expect(readableBucket('(direct)')).toBe('Typed the address or a bookmark')
+		expect(readableBucket('(not set)')).toBe('Unknown')
+		expect(readableBucket('Unassigned')).toBe('Unknown')
+		expect(readableBucket('smart tv')).toBe('Smart TV')
+		expect(readableBucket('fontsinuse.com')).toBe('fontsinuse.com')
+		expect(readableBucket(null)).toBe('—')
 	})
 })

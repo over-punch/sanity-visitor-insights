@@ -251,7 +251,7 @@ export async function requireStudioUser(
 	if (requiredRoles && requiredRoles.length > 0) {
 		if (!hasRequiredRole(result.user, requiredRoles)) {
 			console.error(`${LOG_PREFIX} rejected ${result.user.id} lacking any of [${requiredRoles.join(', ')}] on ${req.url ?? 'unknown'}`)
-			res.status(403).json({ error: 'Your Studio account does not have access to these reports.' })
+			res.status(403).json({ error: 'Your Studio account does not have access to these reports. Ask whoever manages your Studio\'s members to give you a role that includes Analytics.' })
 			return null
 		}
 	}

@@ -16,6 +16,7 @@
 import React from 'react'
 import { Badge, Card, Flex, Heading, Label, Stack, Text } from '@overpunch/sanity-ui-compat'
 import { ChartData, ContainmentBar, Delta, SPACE, panelStack, stackBlock, stackGroup, stackPair, formatDay, LicenceLadder, EstimateDotPlot, RatioFigure, FunnelChart, MetricFigure, NoticeList, MIN_DELTA_BASE, MIN_RATE_DENOMINATOR, ProportionChart, Section, SectionTitle, isContainment, SortableTable, formatCount, formatMoney, formatPercent, splitGrid } from './Figure'
+import { readableBucket } from './format'
 import { CrossSourceTimeline } from './CrossSourceTimeline'
 import { SEND_WINDOW_DAYS } from '../core/ranges'
 import { describeRank, weeklyRank } from '../core/rank'
@@ -301,7 +302,7 @@ export function OverviewPanel({ data, previous, onBrush }: {
 							<Delta current={metricSortValue(data.vercelPageviews)} previous={metricSortValue(previous?.vercelPageviews)} />
 						</div>
 						{data.vercelPageviews && data.vercelPageviews.status !== 'unavailable' && (
-							<Text size={0} muted>Pageviews, from Vercel’s own counter.</Text>
+							<Text size={0} muted>Pageviews, from the website’s own counter.</Text>
 						)}
 					</div>
 				</Card>
@@ -418,7 +419,7 @@ export function OverviewPanel({ data, previous, onBrush }: {
 						/>
 						{data.vercelVisitors && data.vercelVisitors.status !== 'unavailable' && (
 							<Text size={0} muted>
-								Vercel&rsquo;s visitor count. A ceiling — some are bots or the same person twice.
+								Website visitors for each order. The real number is lower: some visitors are bots or people who came back.
 							</Text>
 						)}
 					</div>
@@ -427,7 +428,7 @@ export function OverviewPanel({ data, previous, onBrush }: {
 
 			{(data.crossSource?.length ?? 0) >= 3 && (
 				<div style={stackBlock}>
-					<SectionTitle title="Everything, on one time axis" />
+					<SectionTitle title="Day by day" />
 					{/* Forty words defending a design decision to a reader who never proposed the
 					    alternative had escaped from a code comment into the UI. What the reader needs
 					    is how to read the chart, not why it was drawn this way. */}
@@ -456,7 +457,7 @@ export function OverviewPanel({ data, previous, onBrush }: {
 									? previous.crossSource.map((d) => ({ date: d.date, value: d.vercelPageviews }))
 									: undefined,
 								shortfall: {
-									label: 'Seen by GA4',
+									label: 'Seen by Google Analytics',
 									source: 'GA4',
 									// PAGEVIEWS, not sessions. The region encodes the difference between
 									// these two as an area, so both sides must be the same unit — this
@@ -602,7 +603,7 @@ export function OverviewPanel({ data, previous, onBrush }: {
 								render: (d) => <Text size={1}>{d.vercelPageviews === null ? '—' : formatCount(d.vercelPageviews)}</Text>,
 							},
 							{
-								key: 'ga4', label: 'Seen by GA4', numeric: true,
+								key: 'ga4', label: 'Seen by Google Analytics', numeric: true,
 								sortValue: (d) => d.ga4Pageviews,
 								render: (d) => <Text size={1}>{d.ga4Pageviews === null ? '—' : formatCount(d.ga4Pageviews)}</Text>,
 							},
@@ -617,7 +618,7 @@ export function OverviewPanel({ data, previous, onBrush }: {
 								 * single worst-day sentence under the chart, and by nothing else — not
 								 * sortable, not filterable, not in the CSV.
 								 */
-								key: 'missed', label: 'Missed by GA4', numeric: true,
+								key: 'missed', label: 'Missed by Google Analytics', numeric: true,
 								sortValue: (d) => gapOf(d),
 								render: (d) => {
 									const gap = gapOf(d)
@@ -979,8 +980,8 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 							    to read "GA4 shortfall" over an absolute value, stating the opposite of
 							    the truth while the sentence below it said "more". */}
 							{data.shortfallRatio >= 0
-								? `GA4 saw ${formatPercent(data.shortfallRatio, 1)} fewer pageviews than Vercel`
-								: `GA4 saw ${formatPercent(-data.shortfallRatio, 1)} more pageviews than Vercel`}
+								? `Google Analytics saw ${formatPercent(data.shortfallRatio, 0)} fewer pageviews than the website\u2019s own count`
+								: `Google Analytics saw ${formatPercent(-data.shortfallRatio, 0)} more pageviews than the website\u2019s own count`}
 						</Text>
 					)}
 					<Text size={1} muted>{data.interpretation}</Text>
@@ -1010,7 +1011,7 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 				    fallback rather than forcing a containment that does not hold. */}
 				{contained ? (
 					<ContainmentBar
-						wholeLabel="Pageviews Vercel counted"
+						wholeLabel="Pageviews the website counted"
 						whole={data.vercelPageviews}
 						partLabel="Seen by Google Analytics"
 						part={data.ga4Pageviews}
@@ -1027,9 +1028,9 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 						<ContainmentBar
 							wholeLabel="Pageviews Google Analytics counted"
 							whole={data.ga4Pageviews}
-							partLabel="Also counted by Vercel"
+							partLabel="Also counted by the website"
 							part={data.vercelPageviews}
-							missingLabel="Vercel did not see"
+							missingLabel="the website did not see"
 						/>
 						<Text size={0} muted>
 							Vercel counted fewer because its collection started after this range began, not
@@ -1045,12 +1046,12 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 					   it is the one the card below spends a comment explaining. */
 					<div style={stackBlock}>
 						<div style={figureRow}>
-							<Label size={1} muted>Pageviews Vercel counted</Label>
-							<MetricFigure metric={metricOr(data.vercelPageviews, OLDER_ROUTE)} label="Vercel pageviews" size={3} />
+							<Label size={1} muted>Pageviews the website counted</Label>
+							<MetricFigure metric={metricOr(data.vercelPageviews, OLDER_ROUTE)} label="Pageviews the website counted" size={3} />
 						</div>
 						<div style={figureRow}>
 							<Label size={1} muted>Seen by Google Analytics</Label>
-							<MetricFigure metric={metricOr(data.ga4Pageviews, OLDER_ROUTE)} label="GA4 pageviews" size={3} />
+							<MetricFigure metric={metricOr(data.ga4Pageviews, OLDER_ROUTE)} label="Pageviews seen by Google Analytics" size={3} />
 						</div>
 						<Text size={0} muted>
 							Only one source answered for this range, so there is nothing to compare.
@@ -1074,8 +1075,8 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 				   a click. It stays collapsible so a reader who has read it can get it out of the
 				   way. */
 				<Section
-					title="Configuration"
-					subtitle="What this site has wired up, and what it is missing."
+					title="Is the tracking set up right?"
+					subtitle="A plain answer first; the technical checks are underneath, for your web developer."
 					collapsible
 				>
 					<DiagnosticsPanel data={diagnostics} />
@@ -1084,7 +1085,7 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 
 			{((data.capture?.estimates?.length ?? 0) > 0 || data.estimatedSessions?.status === 'estimated') && (
 				<div style={stackBlock}>
-					<SectionTitle title="How much GA4 is seeing" />
+					<SectionTitle title="How much Google Analytics is seeing" />
 					{/* One axis, not three cards.
 					
 					    capture.ts is explicit that the three estimates are deliberately NOT averaged,
@@ -1095,7 +1096,7 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 						estimates={data.capture?.estimates ?? []}
 						labelFor={(basis) => basis === 'orders' ? 'Checked against your orders'
 							: basis === 'email' ? 'Checked against email clicks'
-								: 'Checked against Vercel'}
+								: 'Checked against the website\u2019s own count'}
 						intervalFor={samplingInterval}
 					/>
 
@@ -1113,7 +1114,7 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 					{data.estimatedSessions && data.estimatedSessions.status === 'estimated' && (
 						<Card padding={3} radius={2} tone="transparent">
 							<div style={stackBlock}>
-								<Label size={1} muted>Sessions, corrected for what GA4 misses</Label>
+								<Label size={1} muted>Sessions, corrected for what Google Analytics misses</Label>
 								<MetricFigure metric={metricOr(data.estimatedSessions, OLDER_ROUTE)} label="Estimated sessions" />
 							</div>
 						</Card>
@@ -1132,7 +1133,7 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 				<Section
 					title="Order statuses in this range"
 					tone="secondary"
-					subtitle="What the orders actually say, before any filtering. Use these values to set which statuses count as a sale."
+					subtitle="What the orders actually say, before any filtering. Your web developer uses these to choose which statuses count as a sale."
 					collapsible
 					defaultOpen={false}
 				>
@@ -1168,23 +1169,23 @@ export function DataHealthPanel({ data, diagnostics }: { data: MeasurementHealth
 				<div style={cardGrid}>
 					<Card padding={3} radius={2} tone="transparent">
 						<div style={stackBlock}>
-							<Label size={1} muted>Vercel visitors</Label>
-							<MetricFigure metric={metricOr(data.vercelVisitors, OLDER_ROUTE)} label="Vercel visitors" />
+							<Label size={1} muted>Visitors the website counted</Label>
+							<MetricFigure metric={metricOr(data.vercelVisitors, OLDER_ROUTE)} label="Visitors the website counted" />
 							{/* Not "server-side". Vercel Web Analytics is the @vercel/analytics client script
 							    on a first-party path — blocked by fewer lists than GA4, and blocked. */}
-							<Text size={0} muted>Vercel&rsquo;s own counter. Blocked far less often than Google Analytics, but not never — so read it as a floor on your real traffic.</Text>
+							<Text size={0} muted>The website&rsquo;s own counter. Blocked far less often than Google Analytics, but not never — so read it as a floor on your real traffic.</Text>
 						</div>
 					</Card>
 					<Card padding={3} radius={2} tone="transparent">
 						<div style={stackBlock}>
-							<Label size={1} muted>GA4 sessions</Label>
-							<MetricFigure metric={metricOr(data.ga4Sessions, OLDER_ROUTE)} label="GA4 sessions" />
+							<Label size={1} muted>Google Analytics sessions</Label>
+							<MetricFigure metric={metricOr(data.ga4Sessions, OLDER_ROUTE)} label="Google Analytics sessions" />
 						</div>
 					</Card>
 					<Card padding={3} radius={2} tone="transparent">
 						<div style={stackBlock}>
 							<Label size={1} muted>Consent granted</Label>
-							<MetricFigure metric={metricOr(data.consentRate, OLDER_ROUTE)} label="Consent granted, share of visitors GA4 saw" unit="percent" />
+							<MetricFigure metric={metricOr(data.consentRate, OLDER_ROUTE)} label="Consent granted, share of visitors Google Analytics saw" unit="percent" />
 						</div>
 					</Card>
 				</div>
@@ -1278,7 +1279,7 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 													{row.source}
 												</a>
 											)
-											: row.source}
+											: readableBucket(row.source)}
 									</Text>
 									{row.designIndustry && <Badge tone="primary" fontSize={0}>Design</Badge>}
 									{row.unattributed && <Badge tone="caution" fontSize={0}>No source</Badge>}
@@ -1289,7 +1290,7 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 							key: 'channel',
 							label: 'Channel',
 							sortValue: (row) => row.channel,
-							render: (row) => <Text size={1}>{row.channel}</Text>,
+							render: (row) => <Text size={1}>{readableBucket(row.channel)}</Text>,
 						},
 						{
 							key: 'campaign',
@@ -1300,7 +1301,7 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 							// there was no unit of spend here that a buyer could pause.
 							render: (row) => row.campaign
 								? <Text size={1}>{row.campaign}</Text>
-								: <Text size={1} muted>{row.medium ?? '—'}</Text>,
+								: <Text size={1} muted>{readableBucket(row.medium)}</Text>,
 						},
 						{
 							key: 'sessions',
@@ -1516,7 +1517,7 @@ export function spread(segments: JourneySegment[]): string | null {
 
 	const rated = segments
 		.map((segment) => ({
-			label: segment.label,
+			label: readableBucket(segment.label),
 			rate: firstStepRate(segment.steps),
 			users: metricSortValue(segment.steps[0]?.count) ?? 0,
 		}))
@@ -1530,9 +1531,11 @@ export function spread(segments: JourneySegment[]): string | null {
 	const ratio = best.rate / worst.rate
 	if (ratio < RATIO) return null
 
-	return `${worst.label} reaches the second step at ${formatPercent(worst.rate, 2)} against `
-		+ `${best.label}'s ${formatPercent(best.rate, 2)} — about ${Math.round(ratio)} times worse, on `
-		+ `${formatCount(worst.users)} visitors. The combined funnel above averages the two and describes neither.`
+	// Whole percentages, and no "worse" or "describes neither": the old sentence read as blame and
+	// claimed two decimals of precision on a few hundred visitors (UX A11).
+	return `On ${worst.label}, ${formatPercent(worst.rate, 0)} of visitors went on to the second step; on `
+		+ `${best.label}, ${formatPercent(best.rate, 0)} (${formatCount(worst.users)} ${worst.label} visitors). `
+		+ `Read the two separately: the combined figure above hides the gap.`
 }
 
 /**
@@ -1555,10 +1558,10 @@ export function spread(segments: JourneySegment[]): string | null {
 export function shortListNote(truncated: boolean, withheld: boolean, tail: string): string | undefined {
 	if (!truncated && !withheld) return undefined
 	const cause = truncated && withheld
-		? 'GA4 returned only its top rows, and withheld others with too few people to report'
+		? 'Google Analytics returned only its top rows, and held back others with too few people to report'
 		: truncated
-			? 'GA4 returned only its top rows'
-			: 'GA4 withheld rows with too few people to report'
+			? 'Google Analytics returned only its top rows'
+			: 'Google Analytics held back rows with too few people to report'
 	return `${cause}, so this list is shorter than reality. ${tail}`
 }
 
@@ -1626,7 +1629,7 @@ export function JourneyPanel({ data }: { data: JourneyData }): React.ReactElemen
 						segments: segments.flatMap((segment) => {
 							const cell = segment.steps.find((s) => s.key === step.key)
 							const value = cell ? metricSortValue(cell.count) : null
-							return value === null ? [] : [{ key: segment.key, label: segment.label, value }]
+							return value === null ? [] : [{ key: segment.key, label: readableBucket(segment.label), value }]
 						}),
 					}
 					: {}),
@@ -1662,7 +1665,7 @@ export function JourneyPanel({ data }: { data: JourneyData }): React.ReactElemen
 						    a foundry owner, in the position a heading goes. The distinction it draws is
 						    real and load-bearing — it forbids reading the gaps as drop-off — so the
 						    wording changes and the claim does not. */}
-						{tracked ? 'Followed visitor by visitor' : 'Each step counted separately'}
+						{tracked ? 'Each step counts only people who also did the step before' : 'Each step counted separately'}
 					</Text>
 					<Text size={1} muted={tracked}>{data.approximationNote}</Text>
 				</Stack>
@@ -2032,14 +2035,14 @@ export function TypefaceInterestPanel({ data }: { data: TypefaceInterestData }):
 							// instruction across the whole table multiplies real revenue fivefold. The
 							// sentence that prevents it already exists on the licence block below; it was
 							// simply never applied where the mistake is made.
-							label: 'Viewed (GA4)',
+							label: 'Viewed (Google Analytics)',
 							numeric: true,
 							sortValue: (row) => metricSortValue(row.viewed),
 							render: (row) => <MetricFigure metric={row.viewed} label={`${row.typeface} viewed`} size={1} />,
 						},
 						{
 							key: 'tested',
-							label: 'Tested (GA4)',
+							label: 'Tested (Google Analytics)',
 							numeric: true,
 							sortValue: (row) => metricSortValue(row.tested),
 							render: (row) => <MetricFigure metric={row.tested} label={`${row.typeface} tested`} size={1} />,
@@ -2337,7 +2340,7 @@ export function DiagnosticsPanel({ data }: { data: DiagnosticReport }): React.Re
 		checks.length === 0
 			? 'No checks ran. Nothing here has been verified either way.'
 			: data.verdict === 'pass'
-				? 'Configuration and credentials check out. That covers the wiring, not whether the figures are worth trusting — the caveats on each panel still apply.'
+				? 'The setup looks right. That covers how the website is connected, not whether every figure is complete — the notes on each tab still apply.'
 				// A verdict of `skipped` is not a failure. The server-side severity order was fixed
 				// so an all-skipped run stops reporting as a problem, but this branch still fell
 				// through to the failure sentence and printed "0 failing, 0 worth a look. Panels
@@ -2345,7 +2348,10 @@ export function DiagnosticsPanel({ data }: { data: DiagnosticReport }): React.Re
 				// routinely: no Vercel project, no purchases in the window, no orders in thirty days.
 				: failing === 0 && warning === 0
 					? `Nothing is failing. ${checks.length - failing - warning} check${checks.length - failing - warning === 1 ? '' : 's'} could not run in this range — usually because there was nothing to check, not because something is wrong.`
-					: `${failing} failing, ${warning} worth a look. Panels depending on these will be wrong or incomplete until they are resolved.`
+					// Staff cannot act on "3 failing"; they can forward the page (UX A11).
+					: failing > 0
+						? 'Something in the website\u2019s tracking needs your web developer, so some figures here will be wrong or missing until it is fixed. Send them this page — the details are below.'
+						: 'The setup mostly works, with something your web developer may want to look at. The details are below.'
 
 	return (
 		<div style={panelStack}>
@@ -2353,7 +2359,14 @@ export function DiagnosticsPanel({ data }: { data: DiagnosticReport }): React.Re
 				<Text size={1}>{summary}</Text>
 			</Card>
 
-			<div style={stackBlock}>
+			{/* Check names and remedies are written for a developer ("Set ga4.timezone…"), so they
+			    sit behind a disclosure staff can open and forward, not in the reading path. */}
+			{checks.length > 0 && (
+			<details>
+				<summary style={{ cursor: 'pointer' }}>
+					<Text as="span" size={1}>Details for your web developer ({failing} failing, {warning} to look at)</Text>
+				</summary>
+			<div style={{ ...stackBlock, marginTop: SPACE.block }}>
 				{checks.map((item) => (
 					<Card key={item.id} padding={3} radius={2} tone="transparent">
 						<div style={stackBlock}>
@@ -2367,6 +2380,8 @@ export function DiagnosticsPanel({ data }: { data: DiagnosticReport }): React.Re
 					</Card>
 				))}
 			</div>
+			</details>
+			)}
 		</div>
 	)
 }

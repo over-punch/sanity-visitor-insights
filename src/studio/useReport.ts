@@ -172,9 +172,9 @@ export function describeFailure(status: number, body: Partial<ReportError> | nul
 	const fallback = status === 401
 		? 'Your Studio session could not be confirmed — sign in to the Studio again.'
 		: status === 403
-			? 'Your Studio account does not have access to Analytics.'
+			? 'Your Studio account does not have access to Analytics. Ask whoever manages your Studio\'s members to give you a role that includes it.'
 			: status === 404
-				? 'The site has no Analytics route at the configured address. A developer needs to check the plugin\'s apiBaseUrl.'
+				? 'The Studio could not find Analytics on the website. Please let your web developer know (the plugin\'s apiBaseUrl may be wrong).'
 				: status >= 500
 					? 'The site could not answer just now.'
 					: 'The site could not answer this request.'

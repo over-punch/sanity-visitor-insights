@@ -33,6 +33,25 @@ export type SeriesUnit = 'count' | 'money' | 'percent'
  * @param unit - what the row measures, which separates Sanity's two
  * @param explicit - a colour the caller named
  */
+/** What staff call each upstream. "GA4", "Vercel" and "Sanity" are developer names (UX A11). */
+export const SOURCE_NAME: Record<Series['source'], string> = {
+	GA4: 'Google Analytics',
+	Vercel: 'the website\u2019s own count',
+	Sanity: 'your order book',
+	Mailchimp: 'Mailchimp',
+}
+
+/**
+ * A source's staff name, capitalised for the start of a sentence when asked.
+ *
+ * @param source - the upstream
+ * @param start - whether it opens a sentence
+ */
+export function sourceName(source: Series['source'] | undefined, start = false): string {
+	const name = source ? SOURCE_NAME[source] : ''
+	return start && name ? name.charAt(0).toUpperCase() + name.slice(1) : name
+}
+
 export function colorFor(source: Series['source'], unit: SeriesUnit, explicit?: SeriesKey): SeriesKey {
 	if (explicit) return explicit
 	if (source === 'Vercel') return 'vercel'

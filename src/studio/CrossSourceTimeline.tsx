@@ -31,7 +31,7 @@ import { HoverCard, SPACE, displayLocale, formatCount, formatMoney, formatPercen
 // here because this is where it was born and where its tests still import it from.
 export { HoverCard } from './Figure'
 import { MARKS, SERIES, mark, seriesFill, type SeriesKey } from './palette'
-import { colorFor, type CrossSourceTimelineProps, type Series, type SeriesPoint, type SeriesUnit, type TimelineMarker } from './timelineModel'
+import { colorFor, sourceName, type CrossSourceTimelineProps, type Series, type SeriesPoint, type SeriesUnit, type TimelineMarker } from './timelineModel'
 import { GUTTER, dayIndexAt, findCoverageIncident, type CoverageIncident } from './timelineMath'
 
 // Split out of this file; re-exported so every existing import keeps working.
@@ -321,14 +321,14 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 		if (row.mark === 'events') {
 			const active = real.filter((p) => p.value !== 0)
 			if (active.length === 0) {
-				return `${row.label} (${row.source}): nothing on any of the ${real.length} days measured`
+				return `${row.label} (${sourceName(row.source)}): nothing on any of the ${real.length} days measured`
 			}
-			return `${row.label} (${row.source}): ${formatValue(total, row.unit, currency)} across `
+			return `${row.label} (${sourceName(row.source)}): ${formatValue(total, row.unit, currency)} across `
 				+ `${active.length} of ${real.length} days, the largest ${formatValue(top.value, row.unit, currency)} `
 				+ `on ${tickLabel(new Date(`${top.date}T00:00:00Z`))}`
 		}
 
-		return `${row.label} (${row.source}): ${formatValue(total, row.unit, currency)} in total, `
+		return `${row.label} (${sourceName(row.source)}): ${formatValue(total, row.unit, currency)} in total, `
 			+ `peaking at ${formatValue(top.value, row.unit, currency)} on ${tickLabel(new Date(`${top.date}T00:00:00Z`))}`
 	}
 
@@ -370,8 +370,8 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 		// defect happened to be larger.
 		const sentences: string[] = []
 		if (excess > 0) {
-			sentences.push(`${row.shortfall.source} counted ${formatValue(Math.round(excess), row.unit, currency)} more `
-				+ `${row.label.toLowerCase()} than ${row.source} on some days. That can happen when the two start `
+			sentences.push(`${sourceName(row.shortfall.source, true)} counted ${formatValue(Math.round(excess), row.unit, currency)} more `
+				+ `${row.label.toLowerCase()} than ${sourceName(row.source)} on some days. That can happen when the two start `
 				+ `counting on different dates, when a page is counted twice, or when automated visits reach `
 				+ `one and not the other — it is not extra traffic.`)
 		}
@@ -392,7 +392,7 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 		)
 		if (incident) {
 			sentences.push(
-				`${row.shortfall.source} coverage fell from about ${formatPercent(incident.before, 0)} to `
+				`${sourceName(row.shortfall.source, true)} coverage fell from about ${formatPercent(incident.before, 0)} to `
 				+ `${formatPercent(incident.during, 0)} on ${tickLabel(new Date(`${incident.onset}T00:00:00Z`))}`
 				+ (incident.ongoing
 					? `, and has stayed there for ${incident.days} days. That is a change on a date, not a standing shortfall — something altered on or around then.`
@@ -408,7 +408,7 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 		//
 		// The unit, too: this built every sentence with formatCount, so a revenue shortfall read
 		// "Sanity missed 1,234 revenue".
-		const total = `${row.shortfall.source} missed ${formatValue(Math.round(gap), row.unit, currency)} `
+		const total = `${sourceName(row.shortfall.source, true)} missed ${formatValue(Math.round(gap), row.unit, currency)} `
 			+ `${row.label.toLowerCase()} over this period`
 		// Only a positive ratio is a gap. `worst` takes the maximum among floor-clearing days, and
 		// when every one of those was over-counted that maximum is negative — "the gap was widest at
@@ -733,7 +733,7 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 						    text this size. The fill's alpha was measured and documented; the type's
 						    was not. 0.72 clears it in both themes. */}
 						<text x={GUTTER + plotWidth} y={top + 11} textAnchor="end" fontSize={AXIS_TYPE} fill="currentColor" opacity={0.72}>
-									{row.source}{row.complete ? '' : ' · partial'}
+									{sourceName(row.source, true)}{row.complete ? '' : ' · partial'}
 								</text>
 
 								{/* The axis top is what the scale REACHES, read back off the domain.
@@ -991,7 +991,7 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 								// measured nothing, and the whole package turns on that distinction.
 								value: point && point.value !== null ? formatValue(point.value, row.unit, currency) : '—',
 								seen: seen && seen.value !== null
-									? `${row.shortfall?.source} ${formatValue(seen.value, row.unit, currency)}`
+									? `${sourceName(row.shortfall?.source, true)} ${formatValue(seen.value, row.unit, currency)}`
 									: null,
 							}
 						})}
@@ -1036,7 +1036,7 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 							{row.label}:{' '}
 							{point && point.value !== null ? formatValue(point.value, row.unit, currency) : '—'}
 							{seen && seen.value !== null && (
-								<> · {row.shortfall?.source} saw {formatValue(seen.value, row.unit, currency)}</>
+								<> · {sourceName(row.shortfall?.source, true)} saw {formatValue(seen.value, row.unit, currency)}</>
 							)}
 						</Text>
 					)
