@@ -1555,7 +1555,7 @@ export function EstimateDotPlot<E extends EstimateForPlot>({
 							    firing twice" is the half a reader can act on, and dropping it when this
 							    moved from cards to a plot would have been a quiet loss — caught by the
 							    test that pinned it. */}
-							{estimate.rate > 1.05 && ' — over 100%, so GA4 is counting more than the source it is checked against. That is usually a tag firing twice, not extra traffic.'}
+							{estimate.rate > 1.05 && ' — over 100%, so Google Analytics is counting more than the source it is checked against. Possible causes: the two started counting on different dates, a page counted twice, or automated visits. It is not extra traffic.'}
 						</Text>
 					</Stack>
 				)

@@ -1099,7 +1099,7 @@ describe('CrossSourceTimeline', () => {
 		// justify its own existence.
 		const html = render(<OverviewPanel data={base as never} />)
 		// The alarm, in the two places that state it without scaling with traffic.
-		expect(html).toContain('Share GA4 saw')
+		expect(html).toContain('Share Google Analytics saw')
 		expect(html).toMatch(/GA4 missed [\d,]+ pageviews/)
 		// And the lossier source's own line is still drawn, which is what the detector reads.
 		expect(html).toContain('Seen by GA4')
@@ -1733,7 +1733,7 @@ describe('the capture cards do not flatter the instrument', () => {
 			campaigns: [], crossSource: [], timelineEvents: [],
 		} as never} />)
 		expect(html).toContain('225%')
-		expect(html).toContain('usually a tag firing twice')
+		expect(html).toContain('a page counted twice')
 	})
 
 	it('states how far one order moves the orders-based rate', () => {
@@ -1803,7 +1803,7 @@ describe('disagreement is a quantity, not only a shaded area', () => {
 			timelineEvents: [],
 		} as never} />)
 		expect(html).toContain('Missed by GA4')
-		expect(html).toContain('Share GA4 saw')
+		expect(html).toContain('Share Google Analytics saw')
 		// The collapsed day: 300 - 20 missed, at 7% coverage.
 		expect(html).toContain('280')
 		expect(html).toContain('7%')
@@ -3888,9 +3888,23 @@ describe('the coverage row does not clamp an over-count to perfect', () => {
 		// The AXIS, not the table beneath it. A bare match on "2xx.x%" passes on the data table,
 		// which prints the raw daily values and is unaffected by the row's domain — so the clamp
 		// could come back and the assertion would still be green. Only <text> is the chart.
-		expect(html).toContain('Share GA4 saw')
+		//
+		// Since UX A7 the axis is CAPPED at 120% — one 300% day used to flatten every ordinary day to
+		// a sliver — so the over-count must show as (a) an axis above 100% and (b) a marker on each
+		// day that went off the top. Neither may draw as a healthy flat 100%.
+		expect(html).toContain('Share Google Analytics saw')
 		const axisLabels = [...html.matchAll(/<text[^>]*>([^<]+)</g)].map((m) => m[1])
-		expect(axisLabels.some((t) => /^2[0-9][0-9]\.[0-9]%$/.test(t ?? ''))).toBe(true)
+		expect(axisLabels).toContain('120.0%')
+		expect(html.match(/data-clipped-day="/g)?.length).toBe(4)
+	})
+
+	it('caps the axis at 120% and leaves ordinary days unmarked', async () => {
+		const { coverageDomain } = await import('./panels')
+		expect(coverageDomain([{ vercelPageviews: 100, ga4Pageviews: 300 }])).toEqual([0, 1.2])
+		expect(coverageDomain([{ vercelPageviews: 100, ga4Pageviews: 110 }])).toEqual([0, 1.1])
+		expect(coverageDomain([{ vercelPageviews: 100, ga4Pageviews: 40 }])).toEqual([0, 1])
+		// A quiet day does not set the axis.
+		expect(coverageDomain([{ vercelPageviews: 3, ga4Pageviews: 9 }])).toEqual([0, 1])
 	})
 })
 
@@ -3937,7 +3951,7 @@ describe('three estimates of one number, on one axis', () => {
 		const over = [{ basis: 'orders', rate: 2.5, observed: 250, actual: 100, note: '' }]
 		const html = plot(over)
 		expect(html).toContain('over 100%')
-		expect(html).toContain('usually a tag firing twice')
+		expect(html).toContain('a page counted twice')
 	})
 
 	it('opens the scale past 100% so an over-count is not pinned to the edge', () => {
@@ -5490,5 +5504,23 @@ describe('typed report data', () => {
 		expect(reportDataFor('journey', 'oops')).toBeNull()
 		expect(reportDataFor('journey', null)).toBeNull()
 		expect(reportDataFor('journey', { steps: [] })).toEqual({ steps: [] })
+	})
+})
+
+describe('the over-count sentence offers causes rather than a diagnosis (UX A7)', () => {
+	it('lists possible causes and never asserts a double-firing tag', () => {
+		const over = ['2026-08-20', '2026-08-21', '2026-08-22', '2026-08-23'].map((date) => (
+			{ date, vercelPageviews: 100, ga4Pageviews: 250, ga4Sessions: 200, orders: 0, revenue: null }
+		))
+		const html = render(<OverviewPanel data={{
+			ga4Pageviews: ok(1000), vercelPageviews: ok(400), shortfallRatio: -1.5,
+			ga4Sessions: ok(800), orders: ok(0), consentRate: unavailable('not_instrumented'),
+			vercelVisitors: ok(150), ordersWithTotal: 0, vercelDailyUnavailable: false,
+			revenue: unavailable('not_applicable'), currency: 'USD', orderStatuses: {}, interpretation: '',
+			audience: unavailable('not_applicable'), audienceGrowth: unavailable('not_applicable'),
+			campaigns: [], crossSource: over, timelineEvents: [],
+		} as never} />)
+		expect(html).toContain('start counting on different dates')
+		expect(html).not.toContain('a tag firing twice rather than extra traffic')
 	})
 })

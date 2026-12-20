@@ -178,6 +178,22 @@ export function gapOf(day: { vercelPageviews: number | null; ga4Pageviews: numbe
  *
  * @param day - one day of the cross-source series
  */
+/** The coverage row's axis tops out here: 1.2 = 120% of the website's own count. */
+export const COVERAGE_AXIS_CAP = 1.2
+
+/**
+ * The coverage row's axis: from 0 to the busiest-enough day's coverage, at least 100% and at most
+ * COVERAGE_AXIS_CAP. Days under MIN_COVERAGE_DAY_PAGEVIEWS do not set it.
+ *
+ * @param days - the cross-source days
+ */
+export function coverageDomain(days: ReadonlyArray<{ vercelPageviews: number | null; ga4Pageviews: number | null }>): [number, number] {
+	const tops = days.map((d) => (d.vercelPageviews !== null && d.ga4Pageviews !== null && d.vercelPageviews >= MIN_COVERAGE_DAY_PAGEVIEWS
+		? d.ga4Pageviews / d.vercelPageviews
+		: 0))
+	return [0, Math.min(COVERAGE_AXIS_CAP, Math.max(1, ...tops))]
+}
+
 export function coverageOf(day: { vercelPageviews: number | null; ga4Pageviews: number | null }): number | null {
 	if (day.vercelPageviews === null || day.ga4Pageviews === null || day.vercelPageviews <= 0) return null
 	return day.ga4Pageviews / day.vercelPageviews
@@ -469,7 +485,7 @@ export function OverviewPanel({ data, previous, onBrush }: {
 							...((data.crossSource ?? []).some((d) => d.vercelPageviews !== null && d.ga4Pageviews !== null)
 								? [{
 									key: 'coverage',
-									label: 'Share GA4 saw',
+									label: 'Share Google Analytics saw',
 									source: 'GA4' as const,
 									complete: true,
 									unit: 'percent' as const,
@@ -489,10 +505,13 @@ export function OverviewPanel({ data, previous, onBrush }: {
 									// day of three pageviews where GA4 saw nine is 300%, and it set the
 									// axis for the whole range, flattening every real day to a sliver.
 									// Such a day still draws; it is clipped at the top of its row.
-									domain: [0, Math.max(1, ...(data.crossSource ?? [])
-										.map((d) => (d.vercelPageviews !== null && d.ga4Pageviews !== null && d.vercelPageviews >= MIN_COVERAGE_DAY_PAGEVIEWS
-											? d.ga4Pageviews / d.vercelPageviews
-											: 0)))] as [number, number],
+									//
+									// CAPPED at 120%. Uncapped, one real day at 300% (a page counted
+									// twice, a crawler) set the axis for the whole range and every
+									// ordinary day became a sliver at the bottom. Days above the cap are
+									// drawn as a marker at the top edge, and their value is in the readout
+									// and the table, so nothing is hidden.
+									domain: coverageDomain(data.crossSource ?? []),
 									points: (data.crossSource ?? []).map((d) => ({
 										date: d.date,
 										value: d.vercelPageviews !== null && d.ga4Pageviews !== null && d.vercelPageviews > 0
@@ -612,7 +631,7 @@ export function OverviewPanel({ data, previous, onBrush }: {
 								 * day that cost the most, this one finds the day the instrument worked
 								 * worst. Sorting on it is how a reader dates a collapse.
 								 */
-								key: 'coverage', label: 'Share GA4 saw', numeric: true,
+								key: 'coverage', label: 'Share Google Analytics saw', numeric: true,
 								sortValue: (d) => coverageOf(d),
 								// The FORMATTED value, matching the cell. Passing the raw ratio through
 								// shipped 0.06666666666666667 into a CSV column whose cell reads "7%" —

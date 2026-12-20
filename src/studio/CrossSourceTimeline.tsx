@@ -371,8 +371,9 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 		const sentences: string[] = []
 		if (excess > 0) {
 			sentences.push(`${row.shortfall.source} counted ${formatValue(Math.round(excess), row.unit, currency)} more `
-				+ `${row.label.toLowerCase()} than ${row.source} on some days, which usually means a tag firing twice `
-				+ `rather than extra traffic.`)
+				+ `${row.label.toLowerCase()} than ${row.source} on some days. That can happen when the two start `
+				+ `counting on different dates, when a page is counted twice, or when automated visits reach `
+				+ `one and not the other — it is not extra traffic.`)
 		}
 		if (gap <= 0) return sentences
 
@@ -860,6 +861,23 @@ export function CrossSourceTimeline({ series, markers = [], currency, onBrush }:
 									strokeDasharray={row.complete ? undefined : '6 4'}
 								/>}
 								</g>
+								{/* Days above a capped axis, marked rather than lost. A row with a fixed
+								    domain (coverage, capped at 120%) cuts off a day where Google Analytics
+								    counted far more than the website did; a small upward triangle at the top
+								    edge says "this day went off the scale", and the readout gives its value. */}
+								{row.domain && row.points.map((p) => {
+									if (p.value === null || p.value <= (row.domain as [number, number])[1]) return null
+									const cx = at(p)
+									if (!Number.isFinite(cx)) return null
+									return (
+										<path
+											key={`over-${p.date}`}
+											data-clipped-day={p.date}
+											d={`M${cx - 4},${plotTop + 6} L${cx + 4},${plotTop + 6} L${cx},${plotTop} Z`}
+											fill={stroke}
+										/>
+									)
+								})}
 							</g>
 						)
 					})}
