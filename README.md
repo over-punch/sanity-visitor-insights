@@ -323,6 +323,21 @@ eventNames: {
 }
 ```
 
+#### Site notes (`caveats`)
+
+`caveats` are notes staff read under the figures, so write them in plain words: no event names, tag
+names or HTTP codes (keep those in a code comment beside the note). The handler warns at start-up
+when one reads as a developer note. A string shows on every tab; `{ text, reports }` shows only on
+the tabs whose figures it qualifies. Site notes always come after the tab's own explanations.
+
+```js
+caveats: [
+  { text: 'Mailing-list sign-ups on this tab are counted about twice.', reports: ['journey'] },
+],
+```
+
+The object form needs 0.81.0 on both the website and the Studio.
+
 #### The master switch
 
 `VISITOR_INSIGHTS_ENABLED` is an explicit opt-in. Unset, the route answers `503` with

@@ -237,3 +237,49 @@ describe('CORS allow-list by environment', () => {
 		expect(corsOrigins(origins, undefined)).toEqual(origins)
 	})
 })
+
+describe('notices put the tab\'s own explanations first and scope site notes (UX A5)', () => {
+	beforeEach(() => {
+		clearCache()
+		clearVerifiedSessions()
+		process.env[ENV_VARS.enabled] = '1'
+		process.env.SANITY_STUDIO_PROJECT_ID = 'proj'
+		globalThis.fetch = (async () => ({
+			ok: true, status: 200, async json() { return { id: 'user-1', roles: [] } },
+		})) as unknown as typeof fetch
+	})
+
+	afterEach(() => {
+		delete process.env[ENV_VARS.enabled]
+		delete process.env.SANITY_STUDIO_PROJECT_ID
+		globalThis.fetch = REAL_FETCH
+		vi.restoreAllMocks()
+	})
+
+	it('shows a scoped site note only on its own report, after the report\'s notices', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {})
+		const handler = createVisitorInsightsHandler({
+			config: {
+				...config,
+				roles: [],
+				caveats: [
+					'A note for every tab.',
+					{ text: 'Mailing-list sign-ups on the Journey tab are counted about twice.', reports: ['journey'] },
+				],
+			},
+		})
+		const sent = recorder()
+		await handler(request({ report: 'measurement-health', range: 'quarter' }), sent.res)
+		const notices = (sent.sent.body as { notices: string[] }).notices
+		expect(notices).toContain('A note for every tab.')
+		expect(notices.join(' ')).not.toContain('Mailing-list sign-ups')
+		// Site notes come last.
+		expect(notices[notices.length - 1]).toBe('A note for every tab.')
+	})
+
+	it('warns at start-up about a note written for a developer', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+		createVisitorInsightsHandler({ config: { ...config, roles: [], caveats: ['subscribe is counted twice: GTM and gtag both fire.'] } })
+		expect(warn.mock.calls.some(([message]) => String(message).includes('reads as a developer note'))).toBe(true)
+	})
+})

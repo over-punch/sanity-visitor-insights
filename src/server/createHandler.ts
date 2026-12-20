@@ -23,7 +23,7 @@ import {
 	type SourceName,
 	type SourceStatus,
 } from '../types'
-import { assertValidSiteConfig, type SiteAnalyticsConfig } from '../core/siteConfig'
+import { assertValidSiteConfig, caveatsFor, readsAsDeveloperNote, type SiteAnalyticsConfig } from '../core/siteConfig'
 import { coverageNotices } from '../core/cutover'
 import { type ComparisonBasis, previousRange, provisionalDates, resolveCustomRange, resolveRange, provisionalNotice } from '../core/ranges'
 import { applyCors, requireStudioUser, type HandlerRequest, type HandlerResponse } from './studioAuth'
@@ -150,6 +150,13 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 	const ttl = options.cacheTtlMs ?? DEFAULT_TTL_MS
 	const env = { ...ENV_VARS, ...options.env }
 	const roles = effectiveRoles(config, Boolean(options.sanityClient))
+	// Caveats are read by staff. One written for a developer is said once, at start-up, in the log.
+	for (const caveat of config.caveats ?? []) {
+		const text = typeof caveat === 'string' ? caveat : caveat?.text ?? ''
+		if (readsAsDeveloperNote(text)) {
+			console.warn(`Visitor insights: a caveat for "${config.siteId}" reads as a developer note, and staff will see it: "${text.slice(0, 60)}…"`)
+		}
+	}
 	if (!config.roles) {
 		console.warn(
 			roles.length > 0
@@ -300,13 +307,11 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 			const key = cacheKey(['vi', config.siteId, reportName, range.key, range.start, range.end, wantsComparison ? basis : ''])
 
 			const envelope = await withCache<ReportEnvelope<unknown>>(key, ttl, async () => {
+				// The report's own notices first — they explain THIS tab's figures — then the
+				// processing-lag note, then the site's standing notes. The Studio shows two before
+				// folding the rest, and site notes used to come first, so on every tab the tab's own
+				// explanation (the purchase note, the orders with no amount) sat behind the fold.
 				const notices: string[] = []
-
-				const provisional = provisionalNotice(range)
-				if (provisional) notices.push(provisional)
-
-				// Site-declared quirks accompany every report, not just the one they came from.
-				notices.push(...(config.caveats ?? []))
 
 				// The comparison window runs concurrently, so it costs quota but almost no latency.
 				// Its notices are discarded on purpose: they describe the previous window, and
@@ -330,6 +335,11 @@ export function createVisitorInsightsHandler(options: HandlerOptions) {
 								return null
 							}),
 				])
+
+				const provisional = provisionalNotice(range)
+				if (provisional) notices.push(provisional)
+				// Only the site notes that qualify this report's figures.
+				notices.push(...caveatsFor(config.caveats, reportName))
 
 				return {
 					contractVersion: CONTRACT_VERSION,

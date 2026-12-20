@@ -8,6 +8,7 @@
  */
 
 import type { EventCutover } from './cutover'
+import { isReportName, type ReportName } from '../types'
 
 /** GA4 connection for one site. */
 export interface Ga4Config {
@@ -228,14 +229,21 @@ export interface SiteAnalyticsConfig {
 	 */
 	eventNames?: EventNameMap
 	/**
-	 * Known measurement quirks for this site, shown with every report.
+	 * Known measurement quirks for this site, shown as notes under the reports.
 	 *
 	 * Some differences between sites are semantic and cannot be normalised away — MCKL and TDF fire
 	 * `add_to_cart` on every selection change rather than on a discrete cart action, so their cart
 	 * step counts a different act from a site that fires it once. Stating that beside the figure is
 	 * the only honest option; silently comparing them is not.
+	 *
+	 * READ BY STAFF, not developers: write each one in plain words, with no event names, tag names
+	 * or HTTP codes (keep those in a code comment beside it). A plain string is shown on every tab.
+	 * An object with `reports` is shown only on the tabs whose figures it qualifies — e.g.
+	 * `{ text: 'Mailing-list sign-ups here are counted about twice.', reports: ['journey'] }`.
+	 * Site notes always come after the tab's own explanations. (Object form needs 0.81.0 on BOTH
+	 * the website and the Studio; an older website route cannot read it.)
 	 */
-	caveats?: string[]
+	caveats?: Array<string | SiteCaveat>
 	/**
 	 * Extra referrer hosts that count as design-industry coverage for this site.
 	 *
@@ -275,6 +283,38 @@ export interface ConfigProblem {
  * @param config - the candidate config
  * @returns the problems found; an empty array means the config is usable
  */
+/** A site note limited to the reports whose figures it qualifies. */
+export interface SiteCaveat {
+	/** The note, in staff words. */
+	text: string
+	/** Reports it is shown with. Omitted: every report. */
+	reports?: readonly ReportName[]
+}
+
+/**
+ * The site notes that apply to one report, as text, in the order the site listed them.
+ *
+ * @param caveats - the site's caveats
+ * @param report - the report being answered
+ */
+export function caveatsFor(caveats: SiteAnalyticsConfig['caveats'], report: ReportName): string[] {
+	return (caveats ?? []).flatMap((caveat) => {
+		if (typeof caveat === 'string') return caveat.trim() ? [caveat] : []
+		if (!caveat || typeof caveat.text !== 'string' || !caveat.text.trim()) return []
+		return !caveat.reports || caveat.reports.includes(report) ? [caveat.text] : []
+	})
+}
+
+/**
+ * Whether a note opens with a code identifier (an event or field name such as `subscribe` or
+ * `view_item`) — the mark of a note written for a developer, which staff cannot read.
+ *
+ * @param text - the note
+ */
+export function readsAsDeveloperNote(text: string): boolean {
+	return /^[a-z][a-z0-9]*(_[a-z0-9]+)+\b/.test(text.trim()) || /\b(GTM|gtag|HTTP \d{3})\b/.test(text)
+}
+
 export function validateSiteConfig(config: Partial<SiteAnalyticsConfig> | undefined): ConfigProblem[] {
 	const problems: ConfigProblem[] = []
 
@@ -399,6 +439,15 @@ export function validateSiteConfig(config: Partial<SiteAnalyticsConfig> | undefi
 
 	if (!config.eventCutovers) {
 		problems.push({ field: 'eventCutovers', message: 'Required — omit events the site does not have' })
+	}
+
+	for (const caveat of config.caveats ?? []) {
+		if (typeof caveat === 'string') continue
+		if (!caveat || typeof caveat.text !== 'string' || !caveat.text.trim()) {
+			problems.push({ field: 'caveats', message: 'Each caveat is a string or { text, reports? } with non-empty text' })
+		} else if (caveat.reports && !caveat.reports.every((r) => isReportName(r))) {
+			problems.push({ field: 'caveats', message: `Unknown report in caveat reports: ${caveat.reports.join(', ')}` })
+		}
 	}
 
 	for (const origin of config.allowedStudioOrigins ?? []) {

@@ -638,3 +638,18 @@ describe('impossible custom dates', () => {
 		expect('range' in resolveCustomRange('2024-02-29', '2024-03-05', 'UTC', now)).toBe(true)
 	})
 })
+
+describe('site caveats', () => {
+	it('keeps plain notes on every report and scoped ones on theirs', async () => {
+		const { caveatsFor, readsAsDeveloperNote, validateSiteConfig } = await import('./siteConfig')
+		const caveats = ['Everywhere.', { text: 'Journey only.', reports: ['journey' as const] }]
+		expect(caveatsFor(caveats, 'journey')).toEqual(['Everywhere.', 'Journey only.'])
+		expect(caveatsFor(caveats, 'acquisition')).toEqual(['Everywhere.'])
+		expect(readsAsDeveloperNote('subscribe_event fires twice')).toBe(true)
+		expect(readsAsDeveloperNote('view_item, view_cart and add_payment_info are not comparable')).toBe(true)
+		expect(readsAsDeveloperNote('It treats HTTP 400 as success')).toBe(true)
+		expect(readsAsDeveloperNote('Mailing-list sign-ups are counted about twice.')).toBe(false)
+		const problems = validateSiteConfig({ siteId: 's', label: 'S', orders: { documentType: 'order', typefacesField: null }, eventCutovers: {}, caveats: [{ text: 'x', reports: ['nope' as never] }] })
+		expect(problems.some((p) => p.field === 'caveats')).toBe(true)
+	})
+})
