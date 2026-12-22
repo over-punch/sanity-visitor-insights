@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useClient } from 'sanity'
 import { COMPARED_REPORTS, CONTRACT_VERSION, type RangeKey, type ReportEnvelope, type ReportError, type ReportName } from '../types'
 import type { ReportDataMap } from '../reportData'
+import { isSafeApiBase } from './constants'
 
 /** Default path the site mounts the report route at. */
 export const DEFAULT_API_PATH = '/api/visitor-insights'
@@ -111,19 +112,8 @@ export function reportCacheKey(
 	return JSON.stringify([base, report, range, range === 'custom' ? custom?.start ?? '' : '', range === 'custom' ? custom?.end ?? '' : '', basis])
 }
 
-/**
- * Whether a base URL may receive the Studio session token.
- *
- * The token is the reader's own Studio session, so it only goes over https — or to a local
- * development server. An empty base means same-origin and is allowed.
- *
- * @param base - the configured apiBaseUrl
- */
-export function isSafeApiBase(base: string): boolean {
-	if (base === '') return true
-	if (/^https:\/\//i.test(base)) return true
-	return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(base)
-}
+// Defined beside the default title so the plugin can check its option without loading this module.
+export { isSafeApiBase }
 
 /**
  * The URL a report is fetched from. Pure, so the query the Studio sends can be tested directly.

@@ -1,6 +1,6 @@
 {
   "name": "@overpunch/sanity-visitor-insights",
-  "version": "0.81.0",
+  "version": "0.82.0",
   "description": "Analytics for type-foundry Sanity Studios \u2014 GA4, Vercel and order data reconciled honestly",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
@@ -59,7 +59,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "test": "vitest run",
     "test:watch": "vitest",
     "prepublishOnly": "npm run build",

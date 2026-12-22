@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.82.0 — unreleased
+
+### Studio
+
+- The tool's view now loads the first time someone opens Analytics, rather than with the Studio.
+  The panels, charts and bundled d3 sit in their own chunk; a Studio that imports only
+  `visitorInsights` adds about 4 kB to its main bundle instead of about 300 kB (measured with a
+  Vite build, unminified). The first open shows a spinner while the chunk loads.
+- The plugin's options, the tool it registers and every export are unchanged. The registered
+  component is now `LazyVisitorInsightsTool`, which renders `VisitorInsightsTool`.
+
+### Packaging
+
+- The Studio ESM build (`index.mjs`) is code-split into chunks. The CommonJS build and the
+  `/server`, `/studio-auth` and `/testing` entries are built exactly as before, unsplit.
+- `src/lazyTool.test.tsx` fails if the plugin definition statically imports the view.
+
 ## 0.81.0 — unreleased (publish on hold)
 
 From the December 2026 deep review. Issue numbers refer to over-punch/sanity-visitor-insights.

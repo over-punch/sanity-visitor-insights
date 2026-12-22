@@ -20,6 +20,7 @@ import { Badge } from '@overpunch/sanity-ui-compat'
 import { AcquisitionPanel, DataHealthPanel, JourneyPanel, OverviewPanel, TypefaceInterestPanel } from './panels'
 import { FirstVisitGuide, isFirstVisit, rememberVisit } from './FirstVisitGuide'
 import { Glossary } from './Glossary'
+import { DEFAULT_TITLE } from './constants'
 
 /**
  * Control rows — range buttons, panel tabs, source status.
@@ -237,8 +238,7 @@ export interface VisitorInsightsToolProps {
 	locale?: string
 }
 
-/** The default tool title. */
-export const DEFAULT_TITLE = 'Analytics'
+export { DEFAULT_TITLE }
 
 /**
  * What Sanity actually hands a tool component.

@@ -191,6 +191,10 @@ Studio session anywhere else.
 | `locale` | `en-GB` | Locale for every number, money value and date. |
 | `roles` | everyone | Hides the nav entry from other roles. The route decides access (below). |
 
+Since 0.82.0 the tool's view (panels, charts and the bundled d3) loads the first time someone opens
+Analytics, not with the Studio. `sanity build` puts it in its own chunk; the plugin itself adds a
+few kilobytes to the main bundle. The first open shows a spinner while that chunk arrives.
+
 ### 2. Site API route
 
 ```js
@@ -381,6 +385,10 @@ The boundary test walks the real import graph from each entry point and fails if
 from the Studio entry touches `src/server/`, `node:crypto` or `process.env`. That check exists
 because the failure it prevents — a credential-reading module shipped in a public Studio bundle —
 is invisible to type checking and to review.
+
+`src/lazyTool.test.tsx` guards the lazy load: nothing the plugin definition (`src/plugin.ts`)
+imports up front may reach the view, the panels or the charts. The ESM build splits so the view
+stays a separate module; `plugin` is a build entry only for that reason, not an export subpath.
 
 ---
 
