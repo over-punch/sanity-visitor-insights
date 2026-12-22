@@ -89,6 +89,23 @@ export const SERVER_PURCHASE_NOTE =
 	'Purchases on this site are recorded by the server after payment, so most cannot be linked to the visit that made them. ' +
 	'The Purchased step therefore reads lower than your real orders; the Overview tab has the true order count.'
 
+/** An ISO calendar date, as `purchaseJoinsSession` takes it. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Whether every purchase in the window could join the visitor's session.
+ *
+ * @param setting - `ga4.purchaseJoinsSession`: `true`, or the ISO date the site started sending the client id
+ * @param range - the window; its `start` is an ISO date
+ * @returns true when the setting is `true`, or a valid date on or before the window's first day
+ */
+export function purchasesJoinSession(setting: boolean | string | undefined, range: DateRange): boolean {
+	if (setting === true) return true
+	// A date that does not parse keeps the note: saying "reads low" when it does not is the safer mistake
+	if (typeof setting !== 'string' || !ISO_DATE.test(setting)) return false
+	return range.start >= setting
+}
+
 /**
  * The journey funnel.
  *
@@ -147,7 +164,7 @@ export async function journey(
 	// Also pushed as a notice for Studios before 0.81.0, which do not read `purchaseNote`; this
 	// Studio prints it beside the step and drops the duplicate notice.
 	const serverSent = config.ga4?.serverSentEvents ?? ['purchase']
-	const purchaseNote = serverSent.includes('purchase') && !config.ga4?.purchaseJoinsSession && queryable.some((entry) => entry.step.event === 'purchase')
+	const purchaseNote = serverSent.includes('purchase') && !purchasesJoinSession(config.ga4?.purchaseJoinsSession, range) && queryable.some((entry) => entry.step.event === 'purchase')
 		? SERVER_PURCHASE_NOTE
 		: null
 	if (purchaseNote) notices?.push(purchaseNote)

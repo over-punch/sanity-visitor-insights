@@ -312,7 +312,9 @@ so. Other order options:
 `ga4.serverSentEvents` (default `['purchase']`) names events sent by Measurement Protocol, which
 GA4 records with hostname "(not set)"; they are kept despite `ga4.hostnames`. Until a site's
 server-sent purchase carries the browser's client id, GA4 cannot join it to the visit and the
-Journey funnel's last step reads low; set `ga4.purchaseJoinsSession: true` once it does.
+Journey funnel's last step reads low. Once it does, set `ga4.purchaseJoinsSession` to the date that
+change went live (`'2026-12-22'`): the note stays for windows that start earlier, which still hold
+purchases that cannot join. `true` drops the note for every window.
 
 #### Conversions that are not a sale
 

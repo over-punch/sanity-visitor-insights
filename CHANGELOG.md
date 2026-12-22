@@ -11,6 +11,13 @@
 - The plugin's options, the tool it registers and every export are unchanged. The registered
   component is now `LazyVisitorInsightsTool`, which renders `VisitorInsightsTool`.
 
+### Server
+
+- `ga4.purchaseJoinsSession` also takes an ISO date, the day the site started sending the
+  visitor's GA client id with its server-sent purchase. The Journey tab's "Purchased step reads
+  low" note is kept for any window starting before that day and dropped from that day on.
+  `true` still drops it for every window; a date that does not parse keeps it.
+
 ### Packaging
 
 - The Studio ESM build (`index.mjs`) is code-split into chunks. The CommonJS build and the

@@ -285,6 +285,25 @@ describe('journey', () => {
 		expect(data.ordersInRange).toBeNull()
 	})
 
+	it('with a start date, keeps the purchase note only for windows that start before it', async () => {
+		const ga4 = createFakeGa4Client({ batch: (requests) => requests.map(() => makeGa4Total(10)) })
+		const config = siteConfig({ ga4: { propertyId: '123456789', timezone: 'UTC', purchaseJoinsSession: '2026-08-22' } })
+		const before = await journey(config, ga4, range) // starts 2026-08-20
+		expect(before.purchaseNote).toMatch(/recorded by the server/)
+		const from = await journey(config, ga4, { ...range, start: '2026-08-22' })
+		expect(from.purchaseNote).toBeNull()
+		const after = await journey(config, ga4, { ...range, start: '2026-08-23' })
+		expect(after.purchaseNote).toBeNull()
+	})
+
+	it('keeps the purchase note when the start date does not parse', async () => {
+		const ga4 = createFakeGa4Client({ batch: (requests) => requests.map(() => makeGa4Total(10)) })
+		for (const bad of ['22/08/2026', 'yes', '']) {
+			const config = siteConfig({ ga4: { propertyId: '123456789', timezone: 'UTC', purchaseJoinsSession: bad } })
+			expect((await journey(config, ga4, { ...range, start: '2027-01-01' })).purchaseNote).toMatch(/recorded by the server/)
+		}
+	})
+
 	it('reports an uninstrumented step as unavailable, never as zero', async () => {
 		// MCKL's real situation: no begin_checkout at all.
 		const config = siteConfig({

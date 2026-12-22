@@ -36,11 +36,15 @@ export interface Ga4Config {
 	 */
 	serverSentEvents?: readonly string[]
 	/**
-	 * True once the site's server-sent purchase carries the visitor's browser GA client id (and
-	 * ideally session id). Until then a server-sent purchase cannot join the visitor's session, so
-	 * the journey funnel's Purchased step reads low and the panel says so.
+	 * Whether the site's server-sent purchase carries the visitor's browser GA client id (and
+	 * ideally session id). Until it does, a server-sent purchase cannot join the visitor's session,
+	 * so the journey funnel's Purchased step reads low and the panel says so.
+	 *
+	 * An ISO date (`YYYY-MM-DD`, the day the change went live) is the better form: the note is kept
+	 * for any window starting before that day, since purchases from before it still cannot join.
+	 * `true` drops the note for every window. Anything else keeps it.
 	 */
-	purchaseJoinsSession?: boolean
+	purchaseJoinsSession?: boolean | string
 	/**
 	 * Opt in to sending the order number as the GA4 purchase `transaction_id`, so GA4 purchases can
 	 * be reconciled one-to-one against orders. Off by default: it makes GA4's behavioural data
