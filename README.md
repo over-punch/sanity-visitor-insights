@@ -16,7 +16,7 @@ licence tiers bought; no customer field is ever projected.
 | Tab | Question it answers |
 |---|---|
 | **Overview** | How is the business doing, and can I trust these figures? (Includes the folded "Can I trust these figures" section: source coverage and the configuration checks.) |
-| **Acquisition** | Where do visitors come from, and how many are design-industry referrals? |
+| **Acquisition** | Where do visitors come from, and how many are design-industry referrals? Opens with **Campaigns**: each tagged link, with untagged visits from the same place beneath it. |
 | **Journey** | How far do visitors get, and where do they stop? |
 | **Typeface interest** | Which families get viewed, tested and bought, and at which licence tier? |
 
@@ -236,6 +236,27 @@ Responses carry `Cache-Control: private, no-store`.
 
 `applyCors` and `requireStudioUser` are exported from `@overpunch/sanity-visitor-insights/studio-auth`
 for routes that are not analytics (deploy-unblock, specimens). `/server` still re-exports them.
+
+#### Campaigns and where they ran
+
+The Campaigns section lists every `utm_campaign` in the range. Beneath each one it suggests
+untagged visits from the places that campaign usually comes from: people who saw the same thing
+and arrived without the link. Suggestions are hatched, labelled, and never added to the campaign's
+own figures. It also checks each campaign's landing page and flags one that answers 404.
+
+The package knows common type-industry tags (`fiu` and `fontsinuse` → fontsinuse.com, `typewolf`,
+`ilt`, `adobe-max`, the main social networks). A tag is matched exactly or as a prefix, so
+`adobe-max-2026` finds `adobe-max`. A `utm_source` that is already a hostname is used as is. For
+your own tags, name where they ran:
+
+```js
+campaignSources: {
+  'banner-2': ['typeroom.eu'],
+  joyce: ['joyce.example.com'],
+},
+```
+
+Hosts are bare hostnames and cover their subdomains. Entries add to the shipped list.
 
 `propertyId` is the **numeric** GA4 property id from GA4 Admin, not the `G-XXXXXXX` measurement id.
 The config is validated at construction and will throw on deploy rather than silently returning

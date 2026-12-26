@@ -9,6 +9,9 @@
 
 import type { MetricValue } from './types'
 import type { CaptureModel } from './core/capture'
+import type { CampaignRow } from './core/campaigns'
+
+export type { CampaignRow, CampaignSuggestion } from './core/campaigns'
 
 // ---------------------------------------------------------------------------
 // Diagnostics
@@ -312,6 +315,23 @@ export interface AcquisitionData {
 	currency?: string | null
 	/** The site's origin, e.g. `https://www.dardenstudio.com`, for linking landing paths. Absent on older handlers. */
 	siteOrigin?: string | null
+	/**
+	 * Tagged campaigns, each with untagged traffic from the same place suggested beneath it.
+	 *
+	 * Undefined on handlers older than 0.83.0, so the panel hides the section; null when GA4 would
+	 * not answer the campaign queries, so the panel says so instead.
+	 */
+	campaigns?: CampaignsData | null
+}
+
+/** The Campaigns section of the Acquisition tab. */
+export interface CampaignsData {
+	/** Every tagged campaign in the range, busiest first. */
+	rows: CampaignRow[]
+	/** True when GA4 held more traffic rows than it returned, so small sources may be missing. */
+	truncated: boolean
+	/** True when GA4 held back low-count rows for privacy. */
+	withheld: boolean
 }
 
 // ---------------------------------------------------------------------------

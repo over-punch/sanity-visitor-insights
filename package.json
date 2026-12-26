@@ -1,6 +1,6 @@
 {
   "name": "@overpunch/sanity-visitor-insights",
-  "version": "0.82.0",
+  "version": "0.83.0",
   "description": "Analytics for type-foundry Sanity Studios \u2014 GA4, Vercel and order data reconciled honestly",
   "main": "dist/index.js",
   "module": "dist/index.mjs",

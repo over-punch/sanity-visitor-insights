@@ -16,6 +16,7 @@ import type { AcquisitionData, LandingPage, SourceRow } from '../../reportData'
 import type { DateRange } from '../../types'
 import { sumFirstMetric, type Ga4Client } from '../ga4'
 import type { SiteAnalyticsConfig } from '../../core/siteConfig'
+import { campaigns, type CampaignsInput } from './campaigns'
 
 /** Referrer hosts that identify a design-industry source worth tracking separately. */
 export const DESIGN_INDUSTRY_SOURCES = [
@@ -78,6 +79,8 @@ export interface AcquisitionInput {
 	 */
 	actuals?: AcquisitionActuals | null | Promise<AcquisitionActuals | null>
 	notices?: string[]
+	/** Overrides the Campaigns section's landing-page check. Tests pass one so nothing hits the network. */
+	checkUrl?: CampaignsInput['checkUrl']
 }
 
 /** Sanity's exact figures for the window, carried into the acquisition split. */
@@ -156,6 +159,14 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 		orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
 		limit: 25,
 	}))
+
+	// The Campaigns section. Started with the others and never throws, so a failure there leaves
+	// the rest of the tab exactly as it was.
+	const campaignsPending = campaigns({ config, range, ga4, notices, checkUrl: input.checkUrl })
+		.catch((error: unknown) => {
+			console.warn('Visitor insights: campaigns section failed:', error instanceof Error ? error.message : 'unknown error')
+			return null
+		})
 
 	const report = await ga4.runReport({
 		// Campaign and medium alongside source. Without them every campaign, ad group and keyword
@@ -455,6 +466,7 @@ export async function acquisition(input: AcquisitionInput): Promise<AcquisitionD
 		rowsWithheld: report.thresholded,
 		/** True when GA4 held more source rows than were returned under `limit`. */
 		rowsTruncated: report.rowCount > report.rows.length,
+		campaigns: await campaignsPending,
 	}
 }
 

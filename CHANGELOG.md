@@ -1,6 +1,28 @@
 # Changelog
 
-## 0.82.0 — unreleased
+## 0.83.0 — 2026-12-26
+
+### Studio
+
+- The Acquisition tab opens with **Campaigns**: every tagged campaign in the range, with its visits,
+  checkouts and purchases, a daily sparkline and its landing page. Beneath each one, untagged
+  visits from the places that campaign usually comes from are listed as suggestions. Suggestions
+  are hatched, labelled "Suggested" and never added to the campaign's own figures.
+- A campaign whose landing page answers 404 or 410 is flagged "Page missing".
+- A Studio talking to an older route shows no Campaigns section, rather than an empty one.
+
+### Server
+
+- The acquisition report returns `campaigns`. Its queries run alongside the others: sessions, the
+  daily series and landing pages in one batch, checkouts and purchases in a separate request so a
+  rejected metric costs only those two columns. A failure there leaves the rest of the tab intact.
+- New config `campaignSources: { tag: [hosts] }` names where a site's own campaign tags ran. The
+  package ships hints for common type-industry tags (`fiu` → fontsinuse.com and others). Hosts
+  given as URLs are reported by the configuration checks.
+- Each campaign's landing page is checked with a HEAD request to the site's first configured
+  hostname, at most ten per report, four seconds each.
+
+## 0.82.0 — 2026-12-23
 
 ### Studio
 
@@ -24,7 +46,7 @@
   `/server`, `/studio-auth` and `/testing` entries are built exactly as before, unsplit.
 - `src/lazyTool.test.tsx` fails if the plugin definition statically imports the view.
 
-## 0.81.0 — unreleased (publish on hold)
+## 0.81.0 — 2026-12-21
 
 From the December 2026 deep review. Issue numbers refer to over-punch/sanity-visitor-insights.
 

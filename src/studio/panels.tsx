@@ -18,6 +18,7 @@ import { Badge, Card, Flex, Heading, Label, Stack, Text } from '@overpunch/sanit
 import { ChartData, ContainmentBar, Delta, SPACE, panelStack, stackBlock, stackGroup, stackPair, formatDay, LicenceLadder, EstimateDotPlot, RatioFigure, FunnelChart, MetricFigure, NoticeList, MIN_DELTA_BASE, MIN_RATE_DENOMINATOR, ProportionChart, Section, SectionTitle, isContainment, SortableTable, formatCount, formatMoney, formatPercent, splitGrid } from './Figure'
 import { formatFullDate, readableBucket } from './format'
 import { CrossSourceTimeline } from './CrossSourceTimeline'
+import { CampaignsSection } from './CampaignsSection'
 import { SEND_WINDOW_DAYS } from '../core/ranges'
 import { describeRank, weeklyRank } from '../core/rank'
 import { samplingInterval } from '../core/capture'
@@ -1242,6 +1243,8 @@ export function AcquisitionPanel({ data, previous }: { data: AcquisitionData; pr
 					</div>
 				</Card>
 			</div>
+
+			<CampaignsSection data={data.campaigns} />
 
 			<div style={stackBlock}>
 				<SectionTitle title="Traffic sources" />

@@ -257,6 +257,14 @@ export interface SiteAnalyticsConfig {
 	 * rather than as the coverage of a hard-coded list. Entries here are added to the defaults.
 	 */
 	designIndustrySources?: readonly string[]
+	/**
+	 * Where this site's campaign tags ran, as `{ tag: [referrer hosts] }`.
+	 *
+	 * The Campaigns section lists untagged visits from the places a campaign usually comes from, and
+	 * ships knowing common type-industry tags (`fiu` → fontsinuse.com). A tag it does not know, like
+	 * `banner-2`, gets no suggestions until it is named here. Entries add to the shipped list.
+	 */
+	campaignSources?: Readonly<Record<string, readonly string[]>>
 
 	/**
 	 * Studio roles allowed to read these reports, enforced server-side.
@@ -416,6 +424,15 @@ export function validateSiteConfig(config: Partial<SiteAnalyticsConfig> | undefi
 		// bare host. Catching it at construction beats an empty dashboard.
 		if (/^https?:\/\//.test(host) || host.includes('/')) {
 			problems.push({ field: 'ga4.hostnames', message: `Must be a bare hostname, not a URL: ${host}` })
+		}
+	}
+
+	for (const [tag, hosts] of Object.entries(config.campaignSources ?? {})) {
+		// Same trap as ga4.hostnames: GA4's sessionSource is a bare host, so a URL matches nothing.
+		for (const host of hosts ?? []) {
+			if (/^https?:\/\//.test(host) || host.includes('/')) {
+				problems.push({ field: `campaignSources.${tag}`, message: `Must be a bare hostname, not a URL: ${host}` })
+			}
 		}
 	}
 
