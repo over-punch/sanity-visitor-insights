@@ -2,49 +2,25 @@
   "name": "@overpunch/sanity-visitor-insights",
   "version": "0.83.0",
   "description": "Analytics for type-foundry Sanity Studios \u2014 GA4, Vercel and order data reconciled honestly",
+  "type": "module",
   "main": "dist/index.js",
-  "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.mts",
-        "default": "./dist/index.mjs"
-      },
-      "require": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      }
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
     "./server": {
-      "import": {
-        "types": "./dist/server.d.mts",
-        "default": "./dist/server.mjs"
-      },
-      "require": {
-        "types": "./dist/server.d.ts",
-        "default": "./dist/server.js"
-      }
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
     },
     "./studio-auth": {
-      "import": {
-        "types": "./dist/studioAuth.d.mts",
-        "default": "./dist/studioAuth.mjs"
-      },
-      "require": {
-        "types": "./dist/studioAuth.d.ts",
-        "default": "./dist/studioAuth.js"
-      }
+      "types": "./dist/studioAuth.d.ts",
+      "default": "./dist/studioAuth.js"
     },
     "./testing": {
-      "import": {
-        "types": "./dist/testing.d.mts",
-        "default": "./dist/testing.mjs"
-      },
-      "require": {
-        "types": "./dist/testing.d.ts",
-        "default": "./dist/testing.js"
-      }
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
     },
     "./package.json": "./package.json"
   },
@@ -56,7 +32,7 @@
   ],
   "sideEffects": false,
   "engines": {
-    "node": ">=18"
+    "node": ">=22.12"
   },
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
@@ -81,15 +57,15 @@
     "url": "git+https://github.com/over-punch/sanity-visitor-insights.git"
   },
   "peerDependencies": {
-    "@sanity/ui": ">=2 <5",
-    "react": ">=18",
-    "sanity": ">=3 <7"
+    "react": "^19.2.2",
+    "react-dom": "^19.2.2",
+    "sanity": "^6.27.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
-    "@sanity/ui": {
+    "react": {
       "optional": true
     },
-    "react": {
+    "react-dom": {
       "optional": true
     },
     "sanity": {
@@ -97,22 +73,24 @@
     }
   },
   "dependencies": {
-    "@overpunch/sanity-ui-compat": "^0.1.5"
+    "@overpunch/sanity-ui-compat": "^0.1.5",
+    "@sanity/ui": "^4.4.16"
   },
   "devDependencies": {
-    "@sanity/ui": "^4",
     "@types/d3-array": "^3.2.2",
     "@types/d3-scale": "^4.0.9",
     "@types/d3-shape": "^3.2.0",
+    "@types/node": "^22.12.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.5",
     "d3-array": "^3.2.4",
     "d3-scale": "^4.0.2",
     "d3-shape": "^3.2.0",
     "groq-js": "^1.17.1",
-    "react": "^19.2.5",
-    "react-dom": "^19.2.8",
-    "sanity": "^3.99.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sanity": "^7.1.0",
+    "styled-components": "^6.7.0",
     "tsup": "^8.0.0",
     "typescript": "^5.0.0",
     "vitest": "^4.1.5"

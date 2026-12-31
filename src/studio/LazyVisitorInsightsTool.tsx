@@ -5,8 +5,7 @@
  * every Studio's main bundle, loaded for editors who never open the tool. A dynamic import lets
  * the Studio's bundler split it into its own chunk, fetched the first time the tool is opened.
  *
- * The ESM build keeps the import as a real `import()`. The CommonJS build cannot split, so there
- * the import resolves to the already-bundled module and the only cost is one Suspense tick.
+ * The build keeps the import as a real `import()`.
  */
 
 import React, { Suspense, lazy } from 'react'
